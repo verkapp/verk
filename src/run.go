@@ -18,6 +18,15 @@ func Run(assets embed.FS) {
 		Name:        "Verk",
 		Description: "Une liste de tâches douce, avec un coach Claude Code.",
 		Icon:        appIcon,
+		// Launching Verk again while it runs (minimised, hidden in the tray…)
+		// must not start a second instance: the new process exits and the
+		// running one brings its window back.
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "app.verk.desktop",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				app.showWindow()
+			},
+		},
 		Services: []application.Service{
 			application.NewService(app),
 		},
