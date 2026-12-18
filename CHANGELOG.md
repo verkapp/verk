@@ -11,6 +11,14 @@ Format :
 - **Corrigé** pour les corrections ;
 - **Retiré** pour ce qui disparaît.
 
+## [3.0.2] - 2026-12-18
+
+### Corrigé
+
+- Relancer Verk alors qu’il tourne déjà (fenêtre réduite ou cachée dans la barre) ramène la fenêtre
+  ouverte au lieu de démarrer une deuxième instance : plus d’icônes en double dans la zone de
+  notification de Windows.
+
 ## [3.0.1] - 2026-11-25
 
 ### Ajouté
