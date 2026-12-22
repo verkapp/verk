@@ -202,8 +202,8 @@
 
 .nav-label {
   margin: 14px 0 4px;
-  padding: 0 10px;
-  font-size: 12.5px;
+  padding: 0 10px;  
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-soft);
 }
@@ -355,8 +355,10 @@
 .nav-label-row {
   display: flex;
   align-items: center;
+  /* vertical-align: center; */
   justify-content: space-between;
   padding-right: 6px;
+  height: 40px;
 }
 
 .nav-add {
@@ -365,7 +367,6 @@
   justify-content: center;
   width: 22px;
   height: 22px;
-  margin-top: 10px;
   border-radius: 6px;
   color: var(--muted);
   opacity: 0;

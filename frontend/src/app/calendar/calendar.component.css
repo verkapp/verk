@@ -149,9 +149,8 @@
 }
 
 .allday-label {
-  align-self: start;
-  padding: 9px 8px 0 0;
-  text-align: right;
+  align-self: center;
+  text-align: center;
   font-size: 11px;
   color: var(--muted);
 }

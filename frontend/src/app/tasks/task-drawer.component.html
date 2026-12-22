@@ -110,11 +110,6 @@
         <p class="field-static">{{ createdLabel() }}</p>
       </div>
 
-      <div class="field field-wide">
-        <span class="field-label"><app-icon name="tag" [size]="13" /> Étiquettes</span>
-        <app-tag-picker [value]="tags()" (changed)="onTagsChange($event)" />
-      </div>
-
       <div class="field">
         <span class="field-label"><app-icon name="folder" [size]="13" /> Profil</span>
         <app-dropdown
@@ -125,6 +120,13 @@
           ariaLabel="Profil de la tâche"
         />
       </div>
+
+      <div class="field field-wide">
+        <span class="field-label"><app-icon name="tag" [size]="13" /> Étiquettes</span>
+        <app-tag-picker [value]="tags()" (changed)="onTagsChange($event)" />
+      </div>
+
+      
     </div>
 
     <div class="section">
