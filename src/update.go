@@ -70,7 +70,7 @@ type updater struct {
 
 // Version is overridden at build time with
 // -ldflags "-X verk/src.Version=<tag>".
-var Version = "3.0.2"
+var Version = "3.1.0"
 
 func (a *App) updateStatus() UpdateInfo {
 	a.updates.mu.Lock()

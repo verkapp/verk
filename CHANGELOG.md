@@ -11,6 +11,54 @@ Format :
 - **Corrigé** pour les corrections ;
 - **Retiré** pour ce qui disparaît.
 
+## [3.1.0] - 2026-12-22
+
+### Ajouté
+
+- **Calendrier** (⌘4) : vue jour ou semaine. Chaque tâche peut recevoir un créneau (début et durée), à
+  côté de son échéance. On déplace un créneau en le glissant, on change sa durée par le bas, on en
+  dessine un nouveau dans une case vide, et on y dépose une tâche glissée depuis la liste. Les
+  échéances sans créneau s’affichent dans la ligne « journée ».
+- **Agenda du jour** à côté de la liste Aujourd’hui (bouton dans l’en-tête pour le masquer).
+- **Chronologie** (⌘5) : une frise de toutes les tâches datées, rangées par profil, de leur création
+  à leur échéance, à l’échelle de la semaine, du mois, du trimestre ou de l’année. Tirer le bout d’une
+  barre déplace l’échéance ; les retards se prolongent en pointillé jusqu’à aujourd’hui.
+- **Recherche** (⌘K) dans les titres, descriptions et sous-tâches de tous les profils.
+- Champ « Créneau » dans le panneau d’une tâche.
+- **Clic droit** sur une tâche (listes, calendrier, chronologie, recherche) : terminer, commencer,
+  échéance (aujourd’hui, demain, lundi…), créneau, reprendre, déplacer vers un profil, copier le
+  titre, dupliquer, ne pas faire, supprimer. Ailleurs, un menu Verk remplace celui du navigateur
+  (Recharger, Inspecter) ; les champs de texte gardent couper/copier/coller.
+- **Glisser une tâche d’une section à l’autre** dans Aujourd’hui : vers le haut pour la passer à
+  aujourd’hui, dans À venir (demain), Sans date, En cours ou Terminées.
+- Bouton flottant « Nouvelle tâche » en bas à droite, à la place du bouton des en-têtes.
+- **Étiquettes** en couleur, partagées par toutes les tâches et tous les profils (par ex. « verk »,
+  « overdrive ») : dans le panneau d’une tâche, au clic droit, ou en tapant `#verk` dans l’ajout
+  rapide. Un clic sur une étiquette dans le menu latéral ne montre plus qu’elle, dans toutes les
+  vues ; clic droit pour la renommer, changer sa couleur ou la supprimer. Synchronisées dans
+  `tags.json`.
+- **Tâche en cours par-dessus tout** (Réglages › Général) : une petite fenêtre reste au-dessus des
+  autres applications tant qu’une tâche est en cours, avec son titre, le chrono, pause, terminer.
+  Place-la dans un coin ou fais-la glisser : Verk retient l’endroit.
+- **Thèmes** : un thème clair et un thème sombre au choix — Verk, Overdrive, Nord, Discord,
+  Darcula, Dracula, Gruvbox, Catppuccin, Tokyo Night, GitHub, Solarized — et un accent « Du
+  thème ».
+
+### Modifié
+
+- Nouvelle interface : fenêtre grise, vues posées sur des panneaux blancs, liste de tâches en lignes
+  plutôt qu’en cartes, menu latéral regroupé (À faire, Planifier, Accompagnement) avec le choix du
+  profil en haut. L’Historique s’appelle désormais « Terminées ».
+- Les listes déroulantes sont dessinées par Verk au lieu d’être celles du système.
+- Une tâche planifiée aujourd’hui apparaît dans Aujourd’hui, quelle que soit son échéance.
+- « Reprendre demain » et le report automatique déplacent aussi le créneau.
+- Raccourcis du menu Affichage : ⌘3 Terminées, ⌘4 Calendrier, ⌘5 Chronologie, ⌘6 Coach.
+
+Le dépôt de synchronisation garde son format : les fichiers de tâche gagnent trois champs facultatifs
+(`plannedAt`, `duration`, `tags`) et les étiquettes vivent dans `tags.json`. Un appareil resté en
+3.0 synchronise toujours, mais efface le créneau et les étiquettes d’une tâche qu’il modifie : mets
+à jour Verk partout, application Android comprise.
+
 ## [3.0.2] - 2026-12-18
 
 ### Corrigé
