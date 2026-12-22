@@ -11,7 +11,7 @@ import (
 )
 
 func (s *store) listTasks() ([]Task, error) {
-	rows, err := s.db.Query(`SELECT id, profile_id, title, description, done, wont_do, position, created_at, due_at, completed_at, started_at, time_spent FROM tasks`)
+	rows, err := s.db.Query(`SELECT id, profile_id, title, description, done, wont_do, position, created_at, due_at, planned_at, duration, tags, completed_at, started_at, time_spent FROM tasks`)
 	if err != nil {
 		return nil, err
 	}
@@ -22,9 +22,11 @@ func (s *store) listTasks() ([]Task, error) {
 	for rows.Next() {
 		var t Task
 		var done, wontDo int
-		if err := rows.Scan(&t.ID, &t.ProfileID, &t.Title, &t.Description, &done, &wontDo, &t.Position, &t.CreatedAt, &t.DueAt, &t.CompletedAt, &t.StartedAt, &t.TimeSpent); err != nil {
+		var tags string
+		if err := rows.Scan(&t.ID, &t.ProfileID, &t.Title, &t.Description, &done, &wontDo, &t.Position, &t.CreatedAt, &t.DueAt, &t.PlannedAt, &t.Duration, &tags, &t.CompletedAt, &t.StartedAt, &t.TimeSpent); err != nil {
 			return nil, err
 		}
+		t.Tags = decodeTags(tags)
 		t.Done = done == 1
 		t.WontDo = t.Done && wontDo == 1
 		t.Subtasks = []Subtask{}
@@ -175,8 +177,13 @@ func (s *store) createTask(input TaskInput) (Task, error) {
 	}
 	id := newID()
 	now := time.Now().UnixMilli()
-	_, err = s.db.Exec(`INSERT INTO tasks (id, profile_id, title, description, done, position, created_at, due_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)`,
-		id, profileID, title, strings.TrimSpace(input.Description), position, now, normalizeDue(input.DueAt), now)
+	tags := ""
+	if input.Tags != nil {
+		tags = encodeTags(*input.Tags)
+	}
+	_, err = s.db.Exec(`INSERT INTO tasks (id, profile_id, title, description, done, position, created_at, due_at, planned_at, duration, tags, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`,
+		id, profileID, title, strings.TrimSpace(input.Description), position, now, normalizeDue(input.DueAt),
+		normalizeDue(input.PlannedAt), normalizeDuration(input.Duration), tags, now)
 	if err != nil {
 		return Task{}, err
 	}
@@ -206,9 +213,16 @@ func (s *store) updateTask(id string, input TaskInput) (Task, error) {
 			return Task{}, err
 		}
 	}
-	res, err := s.db.Exec(`UPDATE tasks SET title = ?, description = ?, due_at = ?, profile_id = ?,
+	keepTags, tags := true, ""
+	if input.Tags != nil {
+		keepTags, tags = false, encodeTags(*input.Tags)
+	}
+	res, err := s.db.Exec(`UPDATE tasks SET title = ?, description = ?, due_at = ?, planned_at = ?, duration = ?, profile_id = ?,
+		tags = CASE WHEN ? THEN tags ELSE ? END,
 		position = CASE WHEN ? THEN ? ELSE position END, updated_at = ? WHERE id = ?`,
-		title, strings.TrimSpace(input.Description), normalizeDue(input.DueAt), profileID,
+		title, strings.TrimSpace(input.Description), normalizeDue(input.DueAt),
+		normalizeDue(input.PlannedAt), normalizeDuration(input.Duration), profileID,
+		boolInt(keepTags), tags,
 		boolInt(moveToTop), position, time.Now().UnixMilli(), id)
 	if err != nil {
 		return Task{}, err
@@ -342,6 +356,7 @@ func (s *store) deleteTask(id string) error {
 
 // deferTasks moves tasks to new due dates in one transaction. Like the
 // manual "Reprendre" button, it pauses a running timer and banks its time.
+// A planned slot moves by the same offset as the deadline.
 func (s *store) deferTasks(moves map[string]int64, now int64) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -349,9 +364,11 @@ func (s *store) deferTasks(moves map[string]int64, now int64) error {
 	}
 	defer tx.Rollback()
 	for id, due := range moves {
-		if _, err := tx.Exec(`UPDATE tasks SET due_at = ?,
+		if _, err := tx.Exec(`UPDATE tasks SET
+			planned_at = CASE WHEN planned_at IS NULL OR due_at IS NULL THEN planned_at ELSE planned_at + (? - due_at) END,
+			due_at = ?,
 			time_spent = time_spent + CASE WHEN started_at IS NULL THEN 0 ELSE MAX(0, ? - started_at) END,
-			started_at = NULL, updated_at = ? WHERE id = ? AND done = 0`, due, now, now, id); err != nil {
+			started_at = NULL, updated_at = ? WHERE id = ? AND done = 0`, due, due, now, now, id); err != nil {
 			return err
 		}
 	}

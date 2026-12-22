@@ -1,17 +1,4 @@
-import {
-  AppInfo,
-  AttachmentInput,
-  ClaudeStatus,
-  NotificationStatus,
-  Profile,
-  Settings,
-  Subtask,
-  SyncStatus,
-  Task,
-  TaskImage,
-  TaskInput,
-  UpdateInfo,
-} from './models';
+import { AppInfo, AttachmentInput, ClaudeStatus, NotificationStatus, Profile, Settings, Subtask, SyncStatus, Tag, Task, TaskImage, TaskInput, UpdateInfo } from './models';
 
 /**
  * In-memory fallback used when the Angular app runs in a plain browser
@@ -85,9 +72,12 @@ function seed(): Task[] {
       position: 0,
       createdAt: now - 2 * DAY,
       dueAt: at(0, 23, 30),
+      plannedAt: at(0, 9, 30),
+      duration: 90,
       completedAt: null,
       startedAt: now - 3_600_000,
       timeSpent: 0,
+      tags: [],
       subtasks: [
         sub('Écrire le fil rouge', true, 0),
         sub('Vérifier les chiffres clés', true, 1),
@@ -106,9 +96,12 @@ function seed(): Task[] {
       position: 1,
       createdAt: now - 4 * DAY,
       dueAt: at(1, 11, 30),
+      plannedAt: at(1, 9, 0),
+      duration: 120,
       completedAt: null,
       startedAt: null,
       timeSpent: 0,
+      tags: [],
       subtasks: [sub('Annoter les écrans', true, 0), sub('Regrouper les retours', false, 1), sub('Envoyer à Camille', false, 2)],
       images: [image('Onboarding · écran 1', '#e7e1ff', '#f7d9e8'), image('Onboarding · écran 2', '#dff3ec', '#e4ecff')],
     },
@@ -122,9 +115,12 @@ function seed(): Task[] {
       position: 0,
       createdAt: now - 6 * DAY,
       dueAt: at(-1, 18, 0),
+      plannedAt: null,
+      duration: 0,
       completedAt: null,
       startedAt: null,
       timeSpent: 0,
+      tags: [],
       subtasks: [],
       images: [],
     },
@@ -138,9 +134,12 @@ function seed(): Task[] {
       position: 1,
       createdAt: now - 5 * DAY,
       dueAt: null,
+      plannedAt: null,
+      duration: 0,
       completedAt: null,
       startedAt: null,
       timeSpent: 0,
+      tags: [],
       subtasks: [sub('Lister deux ou trois idées', false, 0)],
       images: [],
     },
@@ -154,9 +153,12 @@ function seed(): Task[] {
       position: 2,
       createdAt: now - 1 * DAY,
       dueAt: null,
+      plannedAt: null,
+      duration: 0,
       completedAt: at(0, 10, 12),
       startedAt: null,
       timeSpent: 0,
+      tags: [],
       subtasks: [],
       images: [],
     },
@@ -170,9 +172,12 @@ function seed(): Task[] {
       position: 2,
       createdAt: now - 2 * DAY,
       dueAt: null,
+      plannedAt: null,
+      duration: 0,
       completedAt: at(0, 9, 5),
       startedAt: null,
       timeSpent: 0,
+      tags: [],
       subtasks: [],
       images: [],
     },
@@ -186,9 +191,12 @@ function seed(): Task[] {
       position: 3,
       createdAt: now - 4 * DAY,
       dueAt: null,
+      plannedAt: null,
+      duration: 0,
       completedAt: at(-1, 17, 40),
       startedAt: null,
       timeSpent: 0,
+      tags: [],
       subtasks: [],
       images: [],
     },
@@ -202,16 +210,108 @@ function seed(): Task[] {
       position: 3,
       createdAt: now - 7 * DAY,
       dueAt: null,
+      plannedAt: null,
+      duration: 0,
       completedAt: at(-3, 18, 20),
       startedAt: null,
       timeSpent: 0,
+      tags: [],
       subtasks: [],
+      images: [],
+    },
+    {
+      id: id(),
+      profileId: persoProfile,
+      title: 'Appeler le garage pour la révision',
+      description: '',
+      done: false,
+      wontDo: false,
+      position: 4,
+      createdAt: now - 3 * DAY,
+      dueAt: at(0, 23, 59),
+      plannedAt: at(0, 12, 30),
+      duration: 30,
+      completedAt: null,
+      startedAt: null,
+      timeSpent: 0,
+      tags: [],
+      subtasks: [],
+      images: [],
+    },
+    {
+      id: id(),
+      profileId: persoProfile,
+      title: 'Séance de course à pied',
+      description: '45 minutes, allure tranquille.',
+      done: false,
+      wontDo: false,
+      position: 5,
+      createdAt: now - 1 * DAY,
+      dueAt: at(0, 23, 59),
+      plannedAt: at(0, 17, 30),
+      duration: 60,
+      completedAt: null,
+      startedAt: null,
+      timeSpent: 0,
+      tags: [],
+      subtasks: [],
+      images: [],
+    },
+    {
+      id: id(),
+      profileId: persoProfile,
+      title: 'Préparer le dossier de location',
+      description: 'Bulletins de salaire, avis d’imposition, garant.',
+      done: false,
+      wontDo: false,
+      position: 6,
+      createdAt: now - 12 * DAY,
+      dueAt: at(9, 23, 59),
+      plannedAt: at(2, 14, 0),
+      duration: 120,
+      completedAt: null,
+      startedAt: null,
+      timeSpent: 0,
+      tags: [],
+      subtasks: [sub('Rassembler les justificatifs', true, 0), sub('Scanner en PDF', false, 1)],
+      images: [],
+    },
+    {
+      id: id(),
+      profileId: persoProfile,
+      title: 'Organiser les vacances d’été',
+      description: '',
+      done: false,
+      wontDo: false,
+      position: 7,
+      createdAt: now - 20 * DAY,
+      dueAt: at(45, 23, 59),
+      plannedAt: null,
+      duration: 0,
+      completedAt: null,
+      startedAt: null,
+      timeSpent: 0,
+      tags: [],
+      subtasks: [sub('Choisir la région', true, 0), sub('Réserver le logement', false, 1), sub('Réserver le train', false, 2)],
       images: [],
     },
   ];
 }
 
+const tagVerk = 'mock-tag-verk';
+const tagOverdrive = 'mock-tag-overdrive';
+let tags: Tag[] = [
+  { id: tagVerk, name: 'verk', color: '#7b6cf0', position: 0 },
+  { id: tagOverdrive, name: 'overdrive', color: '#ea8a62', position: 1 },
+  { id: 'mock-tag-admin', name: 'admin', color: '#8a8f98', position: 2 },
+];
+
 let tasks = seed();
+tasks.forEach((task, index) => {
+  if (index % 3 === 0) task.tags = [tagVerk];
+  if (index % 4 === 1) task.tags = [tagOverdrive];
+  if (index === 2) task.tags = [tagVerk, 'mock-tag-admin'];
+});
 let settings: Settings = loadSettings();
 let syncStatus: SyncStatus = {
   configured: false,
@@ -226,7 +326,7 @@ let syncStatus: SyncStatus = {
 };
 
 function loadSettings(): Settings {
-  const fallback: Settings = { accent: 'lavande', theme: 'system', coachEnabled: true, coachOnStart: false, timeTracking: true, showMomentum: true, notifications: true, autoUpdate: true, claudeEnabled: true, claudePath: '', closeToTray: false };
+  const fallback: Settings = { accent: 'lavande', theme: 'system', coachEnabled: true, coachOnStart: false, timeTracking: true, showMomentum: true, notifications: true, autoUpdate: true, claudeEnabled: true, claudePath: '', closeToTray: false, focusOverlay: false, lightTheme: 'verk-light', darkTheme: 'verk-dark' };
   try {
     const raw = localStorage.getItem('verk.settings');
     return raw ? { ...fallback, ...(JSON.parse(raw) as Partial<Settings>) } : fallback;
@@ -279,6 +379,9 @@ function createTask(input: TaskInput): Task {
     position: nextTopPosition(profileId),
     createdAt: Date.now(),
     dueAt: input.dueAt,
+    plannedAt: input.plannedAt,
+    duration: input.duration,
+    tags: [...(input.tags ?? [])],
     completedAt: null,
     startedAt: null,
     timeSpent: 0,
@@ -293,6 +396,47 @@ export async function mockCall<T>(method: string, args: unknown[]): Promise<T> {
   await wait(method === 'BreakDownTask' ? 1200 : method === 'CoachNudge' ? 1400 : 90);
 
   switch (method) {
+    case 'ListTags':
+      return clone(tags) as T;
+    case 'CreateTag': {
+      const name = String(args[0] ?? '').trim().replace(/\s+/g, ' ').slice(0, 32);
+      if (!name) {
+        throw new Error('Le nom de l’étiquette est obligatoire');
+      }
+      const existing = tags.find((tag) => tag.name.toLowerCase() === name.toLowerCase());
+      if (existing) {
+        return clone(existing) as T;
+      }
+      const colors = ['#7b6cf0', '#4aa985', '#559fe0', '#ea8a62', '#dd7ba2', '#d3a640', '#8a8f98', '#e06a6a'];
+      const tag: Tag = { id: id(), name, color: String(args[1] || colors[tags.length % colors.length]), position: tags.length };
+      tags.push(tag);
+      return clone(tag) as T;
+    }
+    case 'UpdateTag': {
+      const tag = tags.find((item) => item.id === args[0]);
+      if (!tag) {
+        throw new Error('Étiquette introuvable');
+      }
+      tag.name = String(args[1]).trim() || tag.name;
+      tag.color = String(args[2] || tag.color);
+      return clone(tag) as T;
+    }
+    case 'DeleteTag': {
+      tags = tags.filter((tag) => tag.id !== args[0]);
+      tasks.forEach((task) => (task.tags = task.tags.filter((tagId) => tagId !== args[0])));
+      return undefined as T;
+    }
+    case 'SetTaskTags': {
+      const task = findTask(args[0] as string);
+      task.tags = [...new Set(args[1] as string[])];
+      return clone(task) as T;
+    }
+    case 'GetOverlayPosition':
+      return 'top-right' as T;
+    case 'SetOverlayPosition':
+    case 'HideOverlay':
+    case 'OpenTaskInMain':
+      return undefined as T;
     case 'ListTasks':
       return clone(tasks) as T;
     case 'CreateTask':
@@ -307,6 +451,11 @@ export async function mockCall<T>(method: string, args: unknown[]): Promise<T> {
       task.title = input.title.trim();
       task.description = input.description;
       task.dueAt = input.dueAt;
+      task.plannedAt = input.plannedAt;
+      task.duration = input.duration;
+      if (input.tags) {
+        task.tags = [...new Set(input.tags)];
+      }
       return clone(task) as T;
     }
     case 'SetTaskWontDo': {

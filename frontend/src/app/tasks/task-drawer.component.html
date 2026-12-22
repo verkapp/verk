@@ -45,18 +45,14 @@
             aria-label="Date d’échéance"
           />
           <span class="due-sep"></span>
-          <select
+          <app-dropdown
             class="time-select"
+            [options]="timeOptions"
             [value]="timePreset()"
             [disabled]="!dueDate()"
-            (change)="onTimePreset($any($event.target).value)"
-            aria-label="Moment de la journée"
-          >
-            @for (preset of timePresets; track preset.id) {
-              <option [value]="preset.id">{{ preset.label }}</option>
-            }
-            <option value="custom">Heure précise…</option>
-          </select>
+            (changed)="onTimePreset($event)"
+            ariaLabel="Moment de la journée"
+          />
           @if (dueDate()) {
             <button class="clear-due" type="button" (click)="clearDue()" aria-label="Effacer l’échéance">
               <app-icon name="close" [size]="13" />
@@ -74,23 +70,60 @@
         }
       </div>
 
+      <div class="field due-field">
+        <span class="field-label"><app-icon name="clock" [size]="13" /> Créneau</span>
+        <div class="due-box" [class.is-empty]="!planDate()">
+          <input
+            class="date-input"
+            type="date"
+            [value]="planDate()"
+            (input)="onPlanDate($any($event.target).value)"
+            aria-label="Jour du créneau"
+          />
+          @if (planDate()) {
+            <span class="due-sep"></span>
+            <input
+              class="plan-time"
+              type="time"
+              step="900"
+              [value]="planTime()"
+              (input)="onPlanTime($any($event.target).value)"
+              aria-label="Heure de début"
+            />
+            <span class="due-sep"></span>
+            <app-dropdown
+              class="time-select plan-duration"
+              [options]="durationOptions()"
+              [value]="'' + planDuration()"
+              (changed)="onPlanDuration($event)"
+              ariaLabel="Durée du créneau"
+            />
+            <button class="clear-due" type="button" (click)="clearPlan()" aria-label="Retirer le créneau">
+              <app-icon name="close" [size]="13" />
+            </button>
+          }
+        </div>
+      </div>
+
       <div class="field">
         <span class="field-label"><app-icon name="clock" [size]="13" /> Création</span>
         <p class="field-static">{{ createdLabel() }}</p>
       </div>
 
+      <div class="field field-wide">
+        <span class="field-label"><app-icon name="tag" [size]="13" /> Étiquettes</span>
+        <app-tag-picker [value]="tags()" (changed)="onTagsChange($event)" />
+      </div>
+
       <div class="field">
         <span class="field-label"><app-icon name="folder" [size]="13" /> Profil</span>
-        <select
+        <app-dropdown
           class="profile-select"
+          [options]="profileOptions()"
           [value]="profileId()"
-          (change)="onProfileChange($any($event.target).value)"
-          aria-label="Profil de la tâche"
-        >
-          @for (profile of store.profiles(); track profile.id) {
-            <option [value]="profile.id" [selected]="profile.id === profileId()">{{ profile.name }}</option>
-          }
-        </select>
+          (changed)="onProfileChange($event)"
+          ariaLabel="Profil de la tâche"
+        />
       </div>
     </div>
 

@@ -8,17 +8,25 @@
 
   /* Height of the merged macOS title bar; 0 elsewhere (see app.component). */
   --titlebar-h: 0px;
-  --bg: #fbfaf8;
-  --sidebar: #f5f3ef;
+  /* The window itself (behind the sidebar and around the panels). */
+  --chrome: #f2f2f1;
+  --chrome-hover: #e8e8e6;
+  --chrome-active: #e2e2e0;
+  /* Panels: the white sheets that hold each view. */
+  --bg: #ffffff;
+  --sidebar: var(--chrome);
   --surface: #ffffff;
-  --surface-soft: #f8f7f4;
-  --surface-muted: #f1efeb;
-  --line: #eae7e1;
-  --line-strong: #ddd9d2;
-  --text: #26242a;
-  --text-soft: #56535b;
-  --muted: #8f8b92;
-  --muted-2: #b4b0b6;
+  --surface-soft: #f7f7f6;
+  --surface-muted: #f0f0ef;
+  --line: #ececea;
+  --line-strong: #dededb;
+  --text: #1f1e22;
+  --text-soft: #4d4b53;
+  --muted: #88868e;
+  --muted-2: #b2b0b6;
+  --now: #e5484d;
+  --panel-radius: 12px;
+  --panel-shadow: 0 0 0 1px rgba(20, 18, 24, 0.045), 0 1px 3px rgba(20, 18, 24, 0.05);
   --danger: #c6546c;
   --danger-soft: #fbeaee;
   --success: #3d9873;
@@ -129,9 +137,14 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #18171b;
-  --sidebar: #1e1d22;
+  --chrome: #141417;
+  --chrome-hover: #212126;
+  --chrome-active: #2a2a30;
+  --bg: #1c1c20;
+  --sidebar: var(--chrome);
   --surface: #232227;
+  --now: #ff6b70;
+  --panel-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 1px 3px rgba(0, 0, 0, 0.4);
   --surface-soft: #28272d;
   --surface-muted: #2f2e35;
   --line: #34323a;
@@ -191,7 +204,7 @@ body {
 }
 
 body {
-  background: var(--bg);
+  background: var(--chrome);
   color: var(--text);
   font-family:
     'Inter Variable',
@@ -256,7 +269,8 @@ p {
 ::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
   border-radius: 999px;
-  border: 3px solid var(--bg);
+  border: 3px solid transparent;
+  background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -361,6 +375,11 @@ p {
   color: var(--text);
 }
 
+.icon-btn.on {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
 .input {
   width: 100%;
   height: 40px;
@@ -394,25 +413,67 @@ p {
 }
 
 .page-head {
+  /* Sticky header of a panel. The inner content is centered, so the
+     background and the hairline bleed to the panel edges. */
+  position: sticky;
+  top: 0;
+  z-index: 6;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 28px;
+  gap: 16px;
+  min-height: 58px;
+  margin-bottom: 18px;
+  background: var(--bg);
+  box-shadow: 0 0 0 100vmax var(--bg);
+  clip-path: inset(0 -100vmax);
+  --wails-draggable: drag;
+}
+
+.page-head::after {
+  content: '';
+  position: absolute;
+  left: -100vmax;
+  right: -100vmax;
+  bottom: 0;
+  height: 1px;
+  background: var(--line);
+}
+
+.page-head button,
+.page-head input,
+.page-head select,
+.page-head a {
+  --wails-draggable: no-drag;
+}
+
+.page-head > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
 }
 
 .page-head h1 {
-  font-size: 30px;
-  line-height: 1.15;
-  font-weight: 640;
-  letter-spacing: -0.032em;
-  margin-top: 7px;
+  order: -1;
+  flex: none;
+  font-size: 18px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.page-head .eyebrow {
+  display: none;
 }
 
 .page-sub {
-  margin-top: 7px;
-  font-size: 13.5px;
+  min-width: 0;
+  font-size: 13px;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .page-sub strong {
@@ -423,8 +484,77 @@ p {
 .head-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-top: 18px;
+  gap: 6px;
+  flex: none;
+}
+
+/* Segmented control (Jour / Semaine, M / T / A…). */
+.seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--surface-muted);
+}
+
+.seg button {
+  height: 26px;
+  min-width: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--muted);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.seg button:hover {
+  color: var(--text);
+}
+
+.seg button.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(20, 18, 24, 0.1), 0 0 0 1px var(--line);
+}
+
+/* Prev / today / next. */
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--surface-muted);
+}
+
+.stepper button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  min-width: 28px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--text-soft);
+}
+
+.stepper button:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.btn-pill {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
 }
 
 .muted {
@@ -495,4 +625,38 @@ p {
 
 html.mac-titlebar {
   --titlebar-h: 30px;
+}
+
+/* The always-on-top overlay window: transparent around its rounded pill. */
+html.overlay-window,
+html.overlay-window body {
+  background: transparent;
+}
+
+/* Tag picked in the sidebar, shown next to a page title. */
+.tag-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  margin-left: 8px;
+  padding: 0 9px;
+  vertical-align: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tag) 15%, transparent);
+  color: color-mix(in srgb, var(--tag) 72%, var(--text));
+  font-size: 12.5px;
+  font-weight: 600;
+  --wails-draggable: no-drag;
+}
+
+.tag-filter:hover {
+  background: color-mix(in srgb, var(--tag) 24%, transparent);
+}
+
+.tag-filter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tag);
 }

@@ -1,168 +1,185 @@
-<aside class="sidebar" [class.collapsed]="collapsed()">
-  <div class="brand-row">
-    <button class="brand" type="button" (click)="go('today')" aria-label="Accueil">
-      <span class="logo">
-        <!-- The « v. » monogram, same drawing as build/icon/appicon.svg. -->
-        <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true">
-          <path d="M17 21.5 L27 42.5 L37 21.5" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="46" cy="40.5" r="5.2" fill="currentColor" fill-opacity="0.62" />
-        </svg>
-      </span>
-      <span class="wordmark">verk<span class="dot">.</span></span>
-    </button>
-    @if (!collapsed()) {
-      <button class="icon-btn collapse" type="button" (click)="toggleCollapsed.emit()" title="Replier le menu" aria-label="Replier le menu">
-        <app-icon name="sidebar" [size]="17" />
+<aside class="sidebar">
+  <div class="side-top">
+    <div class="profile-switch">
+      <button
+        class="profile-btn"
+        type="button"
+        (click)="toggleMenu()"
+        [attr.aria-expanded]="menuOpen()"
+        aria-haspopup="menu"
+        title="Changer de profil"
+      >
+        <span class="avatar" [style.background]="store.activeProfile()?.color">{{ initial() }}</span>
+        <span class="profile-name">{{ store.activeProfile()?.name ?? 'Verk' }}</span>
+        <app-icon name="chevron-down" [size]="13" [strokeWidth]="2" />
       </button>
-    }
+
+      @if (menuOpen()) {
+        <div class="menu" role="menu">
+          <p class="menu-label">Profils</p>
+          @for (profile of store.profiles(); track profile.id) {
+            <button class="menu-item" type="button" role="menuitem" (click)="selectProfile(profile.id)">
+              <span class="menu-dot" [style.background]="profile.color"></span>
+              <span class="menu-text">{{ profile.name }}</span>
+              <span class="menu-count">{{ store.profileCounts()[profile.id] || 0 }}</span>
+              @if (store.activeProfileId() === profile.id) {
+                <app-icon class="menu-check" name="check" [size]="14" [strokeWidth]="2.2" />
+              }
+            </button>
+          }
+          <span class="menu-sep"></span>
+          @if (creatingProfile()) {
+            <form class="profile-form" (submit)="createProfile($event)">
+              <input
+                type="text"
+                [value]="profileDraft()"
+                (input)="profileDraft.set($any($event.target).value)"
+                (keydown.escape)="$event.stopPropagation(); cancelCreateProfile()"
+                placeholder="Nom du profil…"
+                maxlength="40"
+                aria-label="Nom du nouveau profil"
+              />
+              <button type="submit" [disabled]="!profileDraft().trim()" aria-label="Créer le profil">
+                <app-icon name="check" [size]="13" [strokeWidth]="2.6" />
+              </button>
+            </form>
+          } @else {
+            <button class="menu-item muted-item" type="button" role="menuitem" (click)="startCreateProfile()">
+              <app-icon name="plus" [size]="14" />
+              <span class="menu-text">Nouveau profil</span>
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+    <button class="icon-btn search-btn" type="button" (click)="openSearch.emit()" title="Rechercher (⌘K)" aria-label="Rechercher">
+      <app-icon name="search" [size]="17" />
+    </button>
   </div>
 
-  @if (collapsed()) {
-    <button class="expand" type="button" (click)="toggleCollapsed.emit()" title="Déplier le menu" aria-label="Déplier le menu">
-      <app-icon name="sidebar-open" [size]="17" />
-    </button>
-  }
-
   <nav class="nav">
-    @if (!collapsed()) {
-      <p class="nav-label">Ma journée</p>
-    }
-    <button
-      class="nav-item"
-      type="button"
-      [class.active]="view() === 'today'"
-      (click)="go('today')"
-      [attr.title]="collapsed() ? 'Aujourd’hui' : null"
-    >
-      <app-icon name="today" [size]="18" />
-      <span class="label">Aujourd’hui</span>
-      @if (store.stats().overdue + store.stats().dueToday > 0) {
-        <span class="count accent">{{ store.stats().overdue + store.stats().dueToday }}</span>
-      }
-    </button>
-    <button
-      class="nav-item"
-      type="button"
-      [class.active]="view() === 'all'"
-      (click)="go('all')"
-      [attr.title]="collapsed() ? 'Toutes les tâches' : null"
-    >
-      <app-icon name="tasks" [size]="18" />
-      <span class="label">Toutes les tâches</span>
-      @if (store.stats().open > 0) {
-        <span class="count">{{ store.stats().open }}</span>
-      }
-    </button>
-    @if (store.coachActive()) {
-      <button
-        class="nav-item"
-        type="button"
-        [class.active]="view() === 'coach'"
-        (click)="go('coach')"
-        [attr.title]="collapsed() ? 'Coach' : null"
-      >
-        <app-icon name="sparkles" [size]="18" />
-        <span class="label">Coach</span>
-        @if (store.attentionTasks().length > 0) {
-          <span class="dot-alert"></span>
+    <p class="nav-label">À faire</p>
+    @for (item of todo; track item.view) {
+      <button class="nav-item" type="button" [class.active]="view() === item.view" (click)="go(item.view)">
+        <app-icon [name]="item.icon" [size]="17" />
+        <span class="label">{{ item.label }}</span>
+        @if (count(item.view) > 0) {
+          <span class="count" [class.alert]="item.view === 'today' && store.stats().overdue > 0">{{ count(item.view) }}</span>
         }
       </button>
     }
 
-    @if (!collapsed()) {
-      <p class="nav-label second">Profils</p>
-    }
-    @for (profile of store.profiles(); track profile.id) {
-      <button
-        class="nav-item profile-item"
-        type="button"
-        [class.active]="store.activeProfileId() === profile.id"
-        (click)="selectProfile(profile.id)"
-        [attr.title]="collapsed() ? profile.name : null"
-      >
-        <span class="profile-dot" [style.background]="profile.color"></span>
-        <span class="label">{{ profile.name }}</span>
-        <span class="count">{{ store.profileCounts()[profile.id] || 0 }}</span>
+    <p class="nav-label">Planifier</p>
+    @for (item of plan; track item.view) {
+      <button class="nav-item" type="button" [class.active]="view() === item.view" (click)="go(item.view)">
+        <app-icon [name]="item.icon" [size]="17" />
+        <span class="label">{{ item.label }}</span>
       </button>
     }
-    @if (!collapsed()) {
-      @if (creatingProfile()) {
-        <form class="profile-form" (submit)="createProfile($event)">
-          <input
-            type="text"
-            [value]="profileDraft()"
-            (input)="profileDraft.set($any($event.target).value)"
-            (keydown.escape)="cancelCreateProfile()"
-            placeholder="Nom du profil…"
-            maxlength="40"
-            aria-label="Nom du nouveau profil"
-          />
-          <button type="submit" [disabled]="!profileDraft().trim()" aria-label="Créer le profil">
-            <app-icon name="check" [size]="13" [strokeWidth]="2.6" />
-          </button>
-        </form>
+
+    <div class="nav-label-row">
+      <p class="nav-label">Étiquettes</p>
+      <button class="nav-add" type="button" (click)="startTag()" title="Nouvelle étiquette" aria-label="Nouvelle étiquette">
+        <app-icon name="plus" [size]="13" [strokeWidth]="2.2" />
+      </button>
+    </div>
+    @for (tag of store.tags(); track tag.id) {
+      @if (renamingTag() === tag.id) {
+        <input
+          class="tag-input"
+          type="text"
+          [value]="tag.name"
+          (keydown.enter)="renameTag(tag.id, $any($event.target).value)"
+          (keydown.escape)="renamingTag.set(null); $event.stopPropagation()"
+          (blur)="renameTag(tag.id, $any($event.target).value)"
+        />
       } @else {
-        <button class="nav-item add-profile" type="button" (click)="startCreateProfile()">
-          <app-icon name="plus" [size]="16" />
-          <span class="label">Nouveau profil</span>
+        <button
+          class="nav-item tag-item"
+          type="button"
+          [class.active]="store.tagFilter() === tag.id"
+          (click)="toggleTagFilter(tag.id)"
+          (contextmenu)="tagMenu($event, tag)"
+          [title]="store.tagFilter() === tag.id ? 'Voir toutes les tâches' : 'Ne voir que « ' + tag.name + ' »'"
+        >
+          <span class="tag-dot" [style.background]="tag.color"></span>
+          <span class="label">{{ tag.name }}</span>
+          @if (store.tagFilter() === tag.id) {
+            <app-icon class="tag-clear" name="close" [size]="12" />
+          } @else if (store.tagCounts()[tag.id]) {
+            <span class="count">{{ store.tagCounts()[tag.id] }}</span>
+          }
+        </button>
+      }
+    } @empty {
+      @if (!creatingTag()) {
+        <button class="nav-item tag-hint" type="button" (click)="startTag()">
+          <app-icon name="tag" [size]="15" />
+          <span class="label">Ex. : verk, overdrive…</span>
         </button>
       }
     }
-
-    @if (!collapsed()) {
-      <p class="nav-label second">Bibliothèque</p>
+    @if (creatingTag()) {
+      <input
+        class="tag-input"
+        type="text"
+        placeholder="Nom de l’étiquette"
+        (keydown.enter)="createTag($any($event.target).value)"
+        (keydown.escape)="creatingTag.set(false); $event.stopPropagation()"
+        (blur)="createTag($any($event.target).value)"
+      />
     }
-    <button
-      class="nav-item"
-      type="button"
-      [class.active]="view() === 'history'"
-      (click)="go('history')"
-      [attr.title]="collapsed() ? 'Historique' : null"
-    >
-      <app-icon name="history" [size]="18" />
-      <span class="label">Historique</span>
-    </button>
+
+    @if (store.coachActive()) {
+      <p class="nav-label">Accompagnement</p>
+      <button class="nav-item" type="button" [class.active]="view() === 'coach'" (click)="go('coach')">
+        <app-icon name="sparkles" [size]="17" />
+        <span class="label">Coach</span>
+        @if (store.attentionTasks().length > 0) {
+          <span class="dot-alert" title="Des tâches attendent"></span>
+        }
+      </button>
+    }
   </nav>
 
   <div class="sidebar-footer">
-    @if (!collapsed() && store.settings().showMomentum) {
-      <div class="focus-card">
-        <div class="focus-head">
-          <span class="focus-icon"><app-icon name="leaf" [size]="16" /></span>
-          <span class="focus-label">Ton élan du jour</span>
+    @if (store.settings().showMomentum) {
+      <div class="momentum" [title]="store.stats().completion + ' % du programme du jour'">
+        <div class="momentum-row">
+          <span class="momentum-title">
+            @if (store.stats().doneToday > 0) {
+              {{ store.stats().doneToday }} terminée{{ store.stats().doneToday > 1 ? 's' : '' }} aujourd’hui
+            } @else {
+              On commence doucement
+            }
+          </span>
+          <span class="momentum-pct">{{ store.stats().completion }}%</span>
         </div>
-        <p class="focus-title">
-          @if (store.stats().doneToday > 0) {
-            {{ store.stats().doneToday }} terminée{{ store.stats().doneToday > 1 ? 's' : '' }}
-          } @else {
-            On commence doucement
-          }
-        </p>
         <div class="progress" aria-hidden="true">
           <i [style.width.%]="store.stats().completion"></i>
         </div>
-        <p class="focus-sub">
-          @if (store.stats().dueToday + store.stats().overdue > 0) {
-            {{ store.stats().dueToday + store.stats().overdue }} encore au programme
-          } @else {
-            Une chose à la fois, sans pression.
-          }
-        </p>
       </div>
     }
 
-    <button
-      class="nav-item settings"
-      type="button"
-      [class.active]="view() === 'settings'"
-      (click)="go('settings')"
-      [attr.title]="collapsed() ? 'Réglages' : null"
-    >
-      <app-icon name="settings" [size]="18" />
-      <span class="label">Réglages</span>
-      @if (!collapsed()) {
-        <span class="version">v1.2.1</span>
+    <div class="foot-row">
+      <button class="nav-item settings" type="button" [class.active]="view() === 'settings'" (click)="go('settings')">
+        <app-icon name="settings" [size]="17" />
+        <span class="label">Réglages</span>
+      </button>
+      @if (store.sync()?.configured && store.sync()?.enabled) {
+        <button
+          class="icon-btn sync-btn"
+          type="button"
+          (click)="store.refreshNow()"
+          [disabled]="store.refreshing()"
+          [class.error]="!!store.sync()?.lastError"
+          [attr.title]="store.sync()?.lastError || 'Synchroniser'"
+          aria-label="Synchroniser"
+        >
+          <app-icon name="refresh" [size]="15" [class.spin]="store.refreshing() || store.sync()?.syncing" />
+        </button>
       }
-    </button>
+    </div>
   </div>
 </aside>

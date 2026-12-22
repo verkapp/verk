@@ -8,7 +8,7 @@ import (
 )
 
 func (s *store) getSettings() (Settings, error) {
-	out := Settings{Accent: "lavande", Theme: themeSystem, CoachEnabled: true, TimeTracking: true, ShowMomentum: true, Notifications: true, AutoUpdate: true, ClaudeEnabled: true}
+	out := Settings{Accent: "lavande", Theme: themeSystem, CoachEnabled: true, TimeTracking: true, ShowMomentum: true, Notifications: true, AutoUpdate: true, ClaudeEnabled: true, LightTheme: defaultLightTheme, DarkTheme: defaultDarkTheme}
 	rows, err := s.db.Query(`SELECT key, value FROM settings`)
 	if err != nil {
 		return out, err
@@ -42,6 +42,12 @@ func (s *store) getSettings() (Settings, error) {
 			out.ClaudeEnabled = v == "1"
 		case "close_to_tray":
 			out.CloseToTray = v == "1"
+		case "focus_overlay":
+			out.FocusOverlay = v == "1"
+		case "light_theme":
+			out.LightTheme = normalizeColorTheme(v, false)
+		case "dark_theme":
+			out.DarkTheme = normalizeColorTheme(v, true)
 		case "claude_path":
 			out.ClaudePath = v
 		}
@@ -70,6 +76,9 @@ func (s *store) saveSettings(in Settings) error {
 		"claude_enabled": boolIntString(in.ClaudeEnabled),
 		"claude_path":    strings.TrimSpace(in.ClaudePath),
 		"close_to_tray":  boolIntString(in.CloseToTray),
+		"focus_overlay":  boolIntString(in.FocusOverlay),
+		"light_theme":    normalizeColorTheme(in.LightTheme, false),
+		"dark_theme":     normalizeColorTheme(in.DarkTheme, true),
 	}
 	for k, v := range values {
 		if _, err := tx.Exec(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, k, v); err != nil {
@@ -111,4 +120,20 @@ func normalizeTheme(value string) string {
 	default:
 		return themeSystem
 	}
+}
+
+// settingString reads a raw value of the local settings table ("" if unset).
+func (s *store) settingString(key string) (string, error) {
+	var value string
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return value, err
+}
+
+// setSetting writes one raw value of the local settings table.
+func (s *store) setSetting(key, value string) error {
+	_, err := s.db.Exec(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
 }

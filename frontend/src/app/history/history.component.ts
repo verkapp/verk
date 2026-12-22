@@ -5,11 +5,13 @@ import { formatTime } from '../dates';
 import { Task } from '../models';
 import { Store } from '../store';
 import { IconComponent } from '../ui/icon.component';
+import { TagFilterComponent } from '../ui/tag-filter.component';
+import { TaskTagsComponent } from '../ui/task-tags.component';
 
 @Component({
   selector: 'app-history',
   standalone: true,
-  imports: [IconComponent],
+  imports: [IconComponent, TagFilterComponent, TaskTagsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './history.component.html',
   styleUrl: './history.component.css',

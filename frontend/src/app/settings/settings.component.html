@@ -67,6 +67,40 @@
 
           <div class="row">
             <div class="row-copy">
+              <p class="row-title">Tâche en cours par-dessus tout</p>
+              <p class="row-sub">Une petite fenêtre reste au-dessus des autres applications tant qu’une tâche est en cours : son titre, le temps passé, et de quoi la mettre en pause ou la terminer.</p>
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              [class.on]="store.settings().focusOverlay"
+              [attr.aria-checked]="store.settings().focusOverlay"
+              (click)="toggleFocusOverlay()"
+              aria-label="Afficher la tâche en cours par-dessus les autres applications"
+            >
+              <span></span>
+            </button>
+          </div>
+
+          @if (store.settings().focusOverlay) {
+            <div class="row">
+              <div class="row-copy">
+                <p class="row-title">Position de la fenêtre</p>
+                <p class="row-sub">Tu peux aussi la faire glisser où tu veux : Verk retient l’endroit.</p>
+              </div>
+              <app-dropdown
+                class="field"
+                [options]="overlayPositions()"
+                [value]="overlayPosition()"
+                ariaLabel="Position de la fenêtre de la tâche en cours"
+                (changed)="setOverlayPosition($event)"
+              />
+            </div>
+          }
+
+          <div class="row">
+            <div class="row-copy">
               <p class="row-title">Ton élan du jour</p>
               <p class="row-sub">La carte de progression en bas du menu latéral.</p>
             </div>
@@ -175,7 +209,7 @@
           <div class="card-head">
             <span class="card-icon"><app-icon name="moon" [size]="17" /></span>
             <div class="card-copy">
-              <h2>Thème</h2>
+              <h2>Mode</h2>
               <p>Clair, sombre, ou celui de ton système, qui change avec lui.</p>
             </div>
           </div>
@@ -198,6 +232,59 @@
           <p class="hint">Sous Windows, la barre de titre et les menus changent aussitôt. Sur macOS, les menus système suivent au prochain lancement.</p>
         </section>
 
+        @for (group of themeGroups; track group.dark) {
+          <section class="card">
+            <div class="card-head">
+              <span class="card-icon"><app-icon [name]="group.dark ? 'moon' : 'today'" [size]="17" /></span>
+              <div class="card-copy">
+                <h2>{{ group.title }}</h2>
+                <p>{{ group.sub }}</p>
+              </div>
+            </div>
+            <div class="theme-grid" role="radiogroup" [attr.aria-label]="group.title">
+              @for (theme of group.themes; track theme.id) {
+                <button
+                  class="theme-card"
+                  type="button"
+                  role="radio"
+                  [class.active]="selectedTheme(group.dark) === theme.id"
+                  [attr.aria-checked]="selectedTheme(group.dark) === theme.id"
+                  (click)="setColorTheme(group.dark, theme.id)"
+                >
+                  <span class="theme-preview" [style.background]="theme.colors.chrome" aria-hidden="true">
+                    <span class="tp-side">
+                      <i [style.background]="theme.colors.accent"></i>
+                      <i [style.background]="theme.colors.muted2"></i>
+                      <i [style.background]="theme.colors.muted2"></i>
+                    </span>
+                    <span class="tp-panel" [style.background]="theme.colors.bg" [style.border-color]="theme.colors.line">
+                      <span class="tp-row">
+                        <b [style.border-color]="theme.colors.accent"></b>
+                        <i [style.background]="theme.colors.text"></i>
+                      </span>
+                      <span class="tp-row">
+                        <b [style.border-color]="theme.colors.muted"></b>
+                        <i class="short" [style.background]="theme.colors.textSoft"></i>
+                      </span>
+                      <span class="tp-row">
+                        <b [style.border-color]="theme.colors.danger"></b>
+                        <i [style.background]="theme.colors.muted"></i>
+                      </span>
+                      <span class="tp-fab" [style.background]="theme.colors.accent"></span>
+                    </span>
+                  </span>
+                  <span class="theme-name">
+                    {{ theme.label }}
+                    @if (selectedTheme(group.dark) === theme.id) {
+                      <app-icon name="check" [size]="13" [strokeWidth]="2.6" />
+                    }
+                  </span>
+                </button>
+              }
+            </div>
+          </section>
+        }
+
         <section class="card">
           <div class="card-head">
             <span class="card-icon"><app-icon name="sparkles" [size]="17" /></span>
@@ -208,6 +295,17 @@
           </div>
 
           <div class="accent-grid">
+            <button class="accent-option" type="button" [class.active]="store.settings().accent === 'theme'" (click)="setAccent('theme')">
+              <span class="swatch" [style.background]="currentTheme().colors.surfaceMuted">
+                <i [style.background]="currentTheme().colors.accent"></i>
+                @if (store.settings().accent === 'theme') {
+                  <span class="swatch-check" [style.background]="currentTheme().colors.accent">
+                    <app-icon name="check" [size]="10" [strokeWidth]="3" />
+                  </span>
+                }
+              </span>
+              <span class="accent-name">Du thème</span>
+            </button>
             @for (accent of accents; track accent.id) {
               <button
                 class="accent-option"

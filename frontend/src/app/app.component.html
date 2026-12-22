@@ -1,70 +1,103 @@
+@if (overlayMode) {
+  <app-overlay />
+} @else {
 <!-- macOS: invisible strip under the traffic lights, used to drag the window. -->
 <div class="titlebar" aria-hidden="true"></div>
-<div class="shell" [class.collapsed]="collapsed()">
-  <app-sidebar
-    [view]="view()"
-    [collapsed]="collapsed()"
-    (navigate)="navigate($event)"
-    (toggleCollapsed)="toggleCollapsed()"
-  />
+<div class="shell">
+  <app-sidebar [view]="view()" (navigate)="navigate($event)" (openSearch)="searchOpen.set(true)" />
 
-  <main class="main" #main>
-    <div class="main-inner">
-      @if (store.loading()) {
-        <div class="loading">
-          <div class="sk eyebrow-sk"></div>
-          <div class="sk title-sk"></div>
-          <div class="sk sub-sk"></div>
-          <div class="sk quick-sk"></div>
-          <div class="sk card-sk"></div>
-          <div class="sk card-sk"></div>
-          <div class="sk card-sk short-sk"></div>
-        </div>
-      } @else if (store.fatalError()) {
-        <div class="fatal">
-          <span class="fatal-icon"><app-icon name="alert" [size]="24" /></span>
-          <h1>Impossible d’ouvrir ta liste</h1>
-          <p>{{ store.fatalError() }}</p>
-          <button class="btn btn-primary" type="button" (click)="retry()">
-            <app-icon name="refresh" [size]="15" />
-            Réessayer
-          </button>
-        </div>
-      } @else {
-        @switch (view()) {
-          @case ('today') {
-            <app-task-list
-              mode="today"
-              (openTask)="openTask($event)"
-              (newTask)="newTask()"
-              (openCoach)="openCoach()"
-            />
-          }
-          @case ('all') {
-            <app-task-list
-              mode="all"
-              (openTask)="openTask($event)"
-              (newTask)="newTask()"
-              (openCoach)="openCoach()"
-            />
-          }
-          @case ('history') {
-            <app-history (openTask)="openTask($event)" />
-          }
-          @case ('coach') {
-            <app-coach (openTask)="openTask($event)" (openSettings)="openSettings()" />
-          }
-          @case ('settings') {
-            <app-settings />
+  <main class="main" [class.split]="showDayPanel()">
+    <div class="panel-slot">
+    <section class="panel" #main>
+      <div class="panel-inner" [class.wide]="isWideView()">
+        @if (store.loading()) {
+          <div class="loading">
+            <div class="sk head-sk"></div>
+            <div class="sk row-sk"></div>
+            <div class="sk row-sk"></div>
+            <div class="sk row-sk short-sk"></div>
+            <div class="sk row-sk"></div>
+          </div>
+        } @else if (store.fatalError()) {
+          <div class="fatal">
+            <span class="fatal-icon"><app-icon name="alert" [size]="24" /></span>
+            <h1>Impossible d’ouvrir ta liste</h1>
+            <p>{{ store.fatalError() }}</p>
+            <button class="btn btn-primary" type="button" (click)="retry()">
+              <app-icon name="refresh" [size]="15" />
+              Réessayer
+            </button>
+          </div>
+        } @else {
+          @switch (view()) {
+            @case ('today') {
+              <app-task-list
+                mode="today"
+                (openTask)="openTask($event)"
+                (newTask)="newTask()"
+                (openCoach)="openCoach()"
+              />
+            }
+            @case ('all') {
+              <app-task-list
+                mode="all"
+                (openTask)="openTask($event)"
+                (newTask)="newTask()"
+                (openCoach)="openCoach()"
+              />
+            }
+            @case ('calendar') {
+              <app-calendar (openTask)="openTask($event)" (createAt)="newTask($event)" (newTask)="newTask()" />
+            }
+            @case ('timeline') {
+              <app-timeline (openTask)="openTask($event)" (newTask)="newTask()" />
+            }
+            @case ('history') {
+              <app-history (openTask)="openTask($event)" />
+            }
+            @case ('coach') {
+              <app-coach (openTask)="openTask($event)" (openSettings)="openSettings()" />
+            }
+            @case ('settings') {
+              <app-settings />
+            }
           }
         }
-      }
+      </div>
+    </section>
+
+    @if (showFab()) {
+      <button class="fab" type="button" (click)="newTask()" title="Nouvelle tâche (⌘N)" aria-label="Nouvelle tâche">
+        <app-icon name="plus" [size]="22" [strokeWidth]="2.2" />
+      </button>
+    }
     </div>
+
+    @if (showDayPanel()) {
+      <section class="panel side-panel" aria-label="Agenda du jour">
+        <app-calendar [compact]="true" (openTask)="openTask($event)" (createAt)="newTask($event)" (closePanel)="store.toggleDayPanel()" />
+      </section>
+    }
   </main>
 </div>
 
 @if (drawer(); as state) {
-  <app-task-drawer [task]="state.task" [presetDue]="state.presetDue" (closed)="closeDrawer()" />
+  <app-task-drawer
+    [task]="state.task"
+    [presetDue]="state.presetDue"
+    [presetPlan]="state.presetPlan"
+    (closed)="closeDrawer()"
+  />
+}
+
+@if (searchOpen()) {
+  <app-search (openTask)="openTask($event)" (closed)="searchOpen.set(false)" />
+}
+
+<!-- One instance per opening, so each menu measures and places itself afresh. -->
+@for (menuState of contextMenus(); track menuState.key) {
+  <app-context-menu [state]="menuState" />
 }
 
 <app-toast [raised]="drawerOpen()" />
+}

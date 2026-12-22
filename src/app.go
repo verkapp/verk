@@ -44,6 +44,8 @@ type App struct {
 	updateStop chan struct{}
 
 	autoDeferStop chan struct{}
+
+	overlay overlayState
 }
 
 // NewApp opens the local database before the Wails window is created.
@@ -77,6 +79,10 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 	go a.autoUpdateLoop()
 	go a.autoDeferLoop()
 	a.startNotifications(ctx)
+	// A task left running when Verk was closed shows the overlay again.
+	a.wapp.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		go a.refreshOverlay()
+	})
 	return nil
 }
 

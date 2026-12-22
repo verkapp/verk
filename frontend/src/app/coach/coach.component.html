@@ -137,17 +137,14 @@
       <p class="panel-sub">Choisis une tâche : Claude propose des étapes concrètes, à garder ou non.</p>
 
       <div class="split-row">
-        <select
-          class="select"
+        <app-dropdown
+          class="select field"
+          [options]="taskOptions()"
           [value]="selectedId()"
-          (change)="selectTask($any($event.target).value)"
-          aria-label="Tâche à découper"
-        >
-          <option value="">Choisir une tâche…</option>
-          @for (task of store.openTasks(); track task.id) {
-            <option [value]="task.id">{{ task.title }}</option>
-          }
-        </select>
+          placeholder="Choisir une tâche…"
+          (changed)="selectTask($event)"
+          ariaLabel="Tâche à découper"
+        />
         <button
           class="btn btn-soft"
           type="button"

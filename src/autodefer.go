@@ -177,6 +177,7 @@ func (a *App) autoDeferOnce() {
 		return
 	}
 	a.requestSync()
+	a.tasksChanged()
 	a.emit("tasks:deferred", map[string]any{"count": moved, "label": dayLabel(target, now)})
 }
 

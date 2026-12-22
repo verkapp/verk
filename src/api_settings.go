@@ -24,8 +24,15 @@ func (a *App) SaveSettings(settings Settings) error {
 	if err := a.store.saveSettings(settings); err != nil {
 		return err
 	}
-	if normalizeTheme(settings.Theme) != previous.Theme {
+	if normalizeTheme(settings.Theme) != previous.Theme ||
+		normalizeColorTheme(settings.LightTheme, false) != previous.LightTheme ||
+		normalizeColorTheme(settings.DarkTheme, true) != previous.DarkTheme {
 		a.refreshNativeTheme()
+	}
+	if settings.FocusOverlay != previous.FocusOverlay || settings.Theme != previous.Theme || settings.Accent != previous.Accent ||
+		settings.LightTheme != previous.LightTheme || settings.DarkTheme != previous.DarkTheme {
+		// The overlay reloads its settings (theme, accent) on this event.
+		a.tasksChanged()
 	}
 	return nil
 }

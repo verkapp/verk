@@ -1,11 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 
 import { CollapsedSections } from '../collapse';
-import { formatLongDate, isDueToday, isOverdue, sortOpen } from '../dates';
+import { addDays, dueOnDay, formatLongDate, formatMinutes, isDueToday, isOverdue, isToday, plannedMinutesOn, sortOpen, startOfDay } from '../dates';
 import { Task, TaskFilter } from '../models';
 import { Store } from '../store';
 import { IconComponent } from '../ui/icon.component';
 import { TaskCardComponent } from './task-card.component';
+import { TASK_DRAG_TYPE } from '../calendar/calendar-layout';
+import { TagFilterComponent } from '../ui/tag-filter.component';
 
 interface TaskGroup {
   key: string;
@@ -16,7 +19,7 @@ interface TaskGroup {
 @Component({
   selector: 'app-task-list',
   standalone: true,
-  imports: [IconComponent, TaskCardComponent],
+  imports: [IconComponent, TaskCardComponent, NgTemplateOutlet, TagFilterComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './task-list.component.html',
   styleUrl: './task-list.component.css',
@@ -28,6 +31,8 @@ export class TaskListComponent {
   readonly openTask = output<string>();
   readonly newTask = output<void>();
   readonly openCoach = output<void>();
+  /** Open tasks booked in today's calendar belong to today, whatever their deadline. */
+  private readonly plannedToday = (task: Task) => task.plannedAt !== null && isToday(task.plannedAt);
 
   readonly quickTitle = signal('');
   readonly filter = signal<TaskFilter>('all');
@@ -44,7 +49,6 @@ export class TaskListComponent {
   ];
 
   readonly title = computed(() => (this.mode() === 'today' ? "Aujourd'hui" : 'Toutes les tâches'));
-  readonly eyebrow = computed(() => (this.mode() === 'today' ? formatLongDate(Date.now()) : 'Ma liste'));
   readonly isTodayMode = computed(() => this.mode() === 'today');
 
   readonly counts = computed<Record<TaskFilter, number>>(() => {
@@ -61,11 +65,12 @@ export class TaskListComponent {
     const now = Date.now();
     const open = this.store.openTasks().filter((task) => task.startedAt === null);
     const overdue = open.filter((task) => isOverdue(task, now));
-    const dueToday = open.filter((task) => !isOverdue(task, now) && isDueToday(task));
+    const dueToday = open.filter((task) => !isOverdue(task, now) && (isDueToday(task) || this.plannedToday(task)));
     const upcoming = open.filter(
-      (task) => task.dueAt !== null && !isOverdue(task, now) && !isDueToday(task) && task.dueAt > now,
+      (task) =>
+        task.dueAt !== null && !isOverdue(task, now) && !isDueToday(task) && !this.plannedToday(task) && task.dueAt > now,
     );
-    const undated = open.filter((task) => task.dueAt === null);
+    const undated = open.filter((task) => task.dueAt === null && !this.plannedToday(task));
 
     return [
       { key: 'overdue', label: 'En retard', tasks: sortOpen(overdue) },
@@ -74,6 +79,48 @@ export class TaskListComponent {
       { key: 'undated', label: 'Sans date', tasks: sortOpen(undated) },
     ].filter((group) => group.tasks.length > 0);
   });
+
+  /**
+   * Today's sections in display order, from « En cours » to « Terminées
+   * aujourd’hui ». While a task is dragged, empty sections show up too so it
+   * can be dropped into them.
+   */
+  readonly visibleGroups = computed<TaskGroup[]>(() => {
+    const dragging = this.dragUi();
+    const groups = this.todayGroups();
+    const byKey = new Map(groups.map((group) => [group.key, group]));
+    const order: TaskGroup[] = [
+      { key: 'in-progress', label: 'En cours', tasks: this.store.startedTasks() },
+      byKey.get('overdue') ?? { key: 'overdue', label: 'En retard', tasks: [] },
+      byKey.get('today') ?? { key: 'today', label: "Aujourd'hui", tasks: [] },
+      byKey.get('upcoming') ?? { key: 'upcoming', label: 'À venir', tasks: [] },
+      byKey.get('undated') ?? { key: 'undated', label: 'Sans date', tasks: [] },
+      { key: 'done-today', label: 'Terminées aujourd’hui', tasks: this.store.doneTodayTasks() },
+    ];
+    // An empty « Aujourd’hui » stays hidden: the zone at the top takes those drops.
+    return order.filter(
+      (group) =>
+        group.tasks.length > 0 ||
+        (dragging && group.key !== 'overdue' && group.key !== 'today' && this.canDrop(this.dragList(), group.key)),
+    );
+  });
+
+  dropHint(key: string): string {
+    switch (key) {
+      case 'in-progress':
+        return 'Déposer pour commencer';
+      case 'today':
+        return 'Déposer pour aujourd’hui';
+      case 'upcoming':
+        return 'Déposer pour demain';
+      case 'undated':
+        return 'Déposer pour retirer la date';
+      case 'done-today':
+        return 'Déposer pour terminer';
+      default:
+        return 'Déposer ici';
+    }
+  }
 
   readonly filteredTasks = computed(() => {
     const open = this.store.openTasks().filter((task) => task.startedAt === null);
@@ -114,7 +161,13 @@ export class TaskListComponent {
     const open = this.store.stats().open;
     const done = this.store.doneTasks().length;
     if (this.mode() === 'today') {
-      return open === 0 ? 'Rien d’ouvert, la journée est à toi.' : `${open} tâche${open > 1 ? 's' : ''} ouverte${open > 1 ? 's' : ''} dans ta liste.`;
+      const planned = plannedMinutesOn(this.store.openTasks(), this.store.now());
+      const parts = [formatLongDate(this.store.now())];
+      parts.push(open === 0 ? 'rien d’ouvert' : `${open} ouverte${open > 1 ? 's' : ''}`);
+      if (planned > 0) {
+        parts.push(`${formatMinutes(planned)} planifiée${planned >= 120 ? 's' : ''}`);
+      }
+      return parts.join(' · ');
     }
     return `${open} ouverte${open > 1 ? 's' : ''} · ${done} terminée${done > 1 ? 's' : ''}`;
   });
@@ -167,6 +220,8 @@ export class TaskListComponent {
             title,
             description: '',
             dueAt: null,
+            plannedAt: null,
+            duration: 0,
             profileId: this.store.activeProfile()?.id ?? '',
           });
     void promise
@@ -198,12 +253,38 @@ export class TaskListComponent {
     this.filter.set(filter);
   }
 
-  /* ----------------------------- réordonnancement ---------------------------- */
+  /* --------------------- réordonnancement et sections --------------------- */
+
+  /** Section under the pointer while a task is dragged over another one. */
+  readonly dropGroup = signal<string | null>(null);
+  /**
+   * Shows the drop zones (top zone, empty sections). Turned on a moment after
+   * dragstart: WebKit cancels a drag whose page changes layout during
+   * dragstart itself.
+   */
+  readonly dragUi = signal(false);
+  private dragUiTimer: ReturnType<typeof setTimeout> | null = null;
 
   private cardFrom(event: Event): HTMLElement | null {
     const target = event.target as HTMLElement | null;
     return (target?.closest?.('.task-card[data-task-id]') as HTMLElement | null) ?? null;
   }
+
+  /** Whether the dragged task (from `from`) may land in section `to`. */
+  canDrop(from: string, to: string): boolean {
+    if (from === to) {
+      // Finished tasks keep their completion order.
+      return to !== 'done-today' && to !== 'in-progress';
+    }
+    // Lateness is a state, not a place a task can be put in.
+    return to !== 'overdue' && to !== 'filtered' && from !== 'filtered';
+  }
+
+  /** Shows the « drop here for today » zone at the top while a task from another section is dragged. */
+  readonly showTopZone = computed(() => {
+    const from = this.dragList();
+    return this.isTodayMode() && this.dragUi() && from !== 'today';
+  });
 
   onDragStart(event: DragEvent, listKey: string): void {
     const id = this.cardFrom(event)?.dataset['taskId'];
@@ -214,26 +295,30 @@ export class TaskListComponent {
     this.draggedId.set(id);
     this.dragList.set(listKey);
     this.dropTarget.set(null);
+    this.dropGroup.set(null);
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', id);
+      // Lets the day calendar next to the list book a slot for the task.
+      event.dataTransfer.setData(TASK_DRAG_TYPE, id);
     }
+    this.store.draggedTaskId.set(id);
+    this.dragUiTimer = setTimeout(() => this.dragUi.set(true), 60);
   }
 
   onDragOver(event: DragEvent, listKey: string): void {
-    if (!this.draggedId() || this.dragList() !== listKey) {
-      return;
-    }
-    const card = this.cardFrom(event);
-    if (!card) {
+    const from = this.dragList();
+    if (!this.draggedId() || !this.canDrop(from, listKey)) {
       return;
     }
     event.preventDefault();
     if (event.dataTransfer) {
       event.dataTransfer.dropEffect = 'move';
     }
-    const id = card.dataset['taskId'];
-    if (!id || id === this.draggedId()) {
+    this.dropGroup.set(from === listKey ? null : listKey);
+    const card = this.cardFrom(event);
+    const id = card?.dataset['taskId'];
+    if (!card || !id || id === this.draggedId() || listKey === 'done-today' || listKey === 'in-progress') {
       this.dropTarget.set(null);
       return;
     }
@@ -242,30 +327,98 @@ export class TaskListComponent {
   }
 
   onDrop(event: DragEvent, listKey: string): void {
-    if (!this.draggedId() || this.dragList() !== listKey) {
+    const from = this.dragList();
+    const dragged = this.draggedId();
+    if (!dragged || !this.canDrop(from, listKey)) {
       return;
     }
     event.preventDefault();
-    const dragged = this.draggedId();
+    event.stopPropagation();
     const target = this.dropTarget();
     this.resetDrag();
-    if (!dragged || !target || dragged === target.id) {
+    const task = this.store.tasks().find((candidate) => candidate.id === dragged);
+    if (!task) {
+      return;
+    }
+    if (from === listKey) {
+      this.place(dragged, target);
+      return;
+    }
+    void this.moveTo(task, listKey).then((moved) => {
+      if (moved) {
+        this.place(dragged, target);
+      }
+    });
+  }
+
+  onDragEnd(): void {
+    this.resetDrag();
+  }
+
+  /** Puts a task before or after another one in the manual order. */
+  private place(id: string, target: { id: string; after: boolean } | null): void {
+    if (!target || target.id === id) {
       return;
     }
     const ids = this.store
       .openTasks()
       .map((task) => task.id)
-      .filter((id) => id !== dragged);
-    const targetIndex = ids.indexOf(target.id);
-    if (targetIndex < 0) {
+      .filter((candidate) => candidate !== id);
+    const index = ids.indexOf(target.id);
+    if (index < 0 || !this.store.openTasks().some((task) => task.id === id)) {
       return;
     }
-    ids.splice(targetIndex + (target.after ? 1 : 0), 0, dragged);
+    ids.splice(index + (target.after ? 1 : 0), 0, id);
     void this.store.reorderTasks(ids).catch(() => undefined);
   }
 
-  onDragEnd(): void {
-    this.resetDrag();
+  /** Gives a task what it needs to belong to a section of the Today view. */
+  private async moveTo(task: Task, section: string): Promise<boolean> {
+    const store = this.store;
+    const today = startOfDay(Date.now());
+    const plannedToday = this.plannedToday(task);
+    try {
+      if (section === 'done-today') {
+        await store.setTaskDone(task.id, true);
+        return true;
+      }
+      if (task.done) {
+        await store.setTaskDone(task.id, false);
+      }
+      if (section === 'in-progress') {
+        await store.setTaskStarted(task.id, true);
+        return true;
+      }
+      if (task.startedAt !== null) {
+        await store.setTaskStarted(task.id, false);
+      }
+      const label: Record<string, string> = {
+        today: 'aujourd’hui',
+        upcoming: 'demain',
+        undated: 'sans date',
+      };
+      if (section === 'today') {
+        if (!isDueToday(task) && !plannedToday) {
+          await store.patchTask(task, { dueAt: dueOnDay(task, today) });
+        }
+      } else if (section === 'upcoming') {
+        // A slot booked today would keep the task in today's list.
+        await store.patchTask(task, {
+          dueAt: dueOnDay(task, addDays(today, 1)),
+          plannedAt: plannedToday ? null : task.plannedAt,
+        });
+      } else if (section === 'undated') {
+        await store.patchTask(task, { dueAt: null, plannedAt: plannedToday ? null : task.plannedAt });
+      } else {
+        return false;
+      }
+      if (label[section]) {
+        store.notify(`Tâche déplacée : ${label[section]}.`, 'default');
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   dropPositionFor(id: string): 'before' | 'after' | null {
@@ -277,8 +430,15 @@ export class TaskListComponent {
   }
 
   private resetDrag(): void {
+    if (this.dragUiTimer) {
+      clearTimeout(this.dragUiTimer);
+      this.dragUiTimer = null;
+    }
+    this.dragUi.set(false);
+    this.store.draggedTaskId.set(null);
     this.draggedId.set(null);
     this.dragList.set('');
     this.dropTarget.set(null);
+    this.dropGroup.set(null);
   }
 }

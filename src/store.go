@@ -137,6 +137,9 @@ func migrate(db *sql.DB) error {
 			{"time_spent", "INTEGER NOT NULL DEFAULT 0"},
 			{"updated_at", "INTEGER NOT NULL DEFAULT 0"},
 			{"wont_do", "INTEGER NOT NULL DEFAULT 0"},
+			{"planned_at", "INTEGER"},
+			{"duration", "INTEGER NOT NULL DEFAULT 0"},
+			{"tags", "TEXT NOT NULL DEFAULT ''"},
 		},
 		"subtasks": {
 			{"updated_at", "INTEGER NOT NULL DEFAULT 0"},

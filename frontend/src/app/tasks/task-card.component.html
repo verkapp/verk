@@ -4,6 +4,7 @@
   [class.wont-do]="task().wontDo"
   [class.started]="task().startedAt !== null && !task().done"
   [class.overdue]="due()?.tone === 'danger'"
+  [class.due-today]="due()?.tone === 'today'"
   [class.dragging]="dragging()"
   [class.drop-before]="dropPosition() === 'before'"
   [class.drop-after]="dropPosition() === 'after'"
@@ -15,10 +16,11 @@
   (dragend)="onDragEnd()"
   (keydown.enter)="onKeydown($event)"
   (keydown.space)="onKeydown($event)"
+  (contextmenu)="onContextMenu($event)"
 >
   @if (reorderable()) {
     <span class="grip" aria-hidden="true">
-      <app-icon name="grip" [size]="14" />
+      <app-icon name="grip" [size]="13" />
     </span>
   }
 
@@ -29,91 +31,83 @@
     [attr.aria-label]="task().done ? 'Rouvrir la tâche' : 'Terminer la tâche'"
     (click)="onToggle($event)"
   >
-    <app-icon [name]="task().wontDo ? 'close' : 'check'" [size]="12" [strokeWidth]="2.9" />
+    <app-icon [name]="task().wontDo ? 'close' : 'check'" [size]="11" [strokeWidth]="3" />
   </button>
 
   <div class="content">
     <div class="title-row">
       <h3 [class.struck]="task().done">{{ task().title }}</h3>
-      @if (task().wontDo) {
-        <span class="due tone-muted">Pas à faire</span>
+      @if (task().startedAt !== null && !task().done) {
+        <span class="live" title="En cours"></span>
       }
-      @if (due() && !task().done) {
-        <span class="due" [class]="'tone-' + due()!.tone" [title]="due()!.full">{{ due()!.label }}</span>
+      @if (task().description) {
+        <app-icon class="hint-icon" name="list" [size]="13" title="A une description" />
       }
     </div>
 
-    @if (task().description) {
-      <p class="desc">{{ task().description }}</p>
+    @if (slot() || (due() && !task().done) || task().wontDo || tracked() || task().subtasks.length > 0 || task().images.length > 0 || task().tags.length > 0) {
+      <div class="meta">
+        @if (task().tags.length > 0) {
+          <app-task-tags [ids]="task().tags" />
+        }
+        @if (slot(); as range) {
+          <span class="meta-item slot" title="Créneau planifié">{{ range }}</span>
+        }
+        @if (task().wontDo) {
+          <span class="meta-item">Pas à faire</span>
+        }
+        @if (due() && !task().done) {
+          <span class="meta-item due" [class]="'tone-' + due()!.tone" [title]="due()!.full">
+            <app-icon name="flag" [size]="12" [strokeWidth]="2" />
+            {{ due()!.label }}
+          </span>
+        }
+        @if (tracked(); as time) {
+          <span class="meta-item" [class.running]="task().startedAt !== null" title="Temps passé">
+            <app-icon name="play" [size]="11" />
+            {{ time }}
+          </span>
+        }
+        @if (task().subtasks.length > 0) {
+          <span class="meta-item" [title]="doneSubtasks() + ' sous-tâche(s) terminée(s)'">
+            <app-icon name="subtasks" [size]="12" />
+            {{ doneSubtasks() }}/{{ task().subtasks.length }}
+          </span>
+        }
+        @if (task().images.length > 0) {
+          <span class="meta-item" title="Pièces jointes">
+            <app-icon name="paperclip" [size]="12" />
+            {{ task().images.length }}
+          </span>
+        }
+      </div>
     }
-
-    <div class="meta">
-      <span class="meta-item" title="Date de création">
-        <app-icon name="clock" [size]="13" />
-        Créée {{ age() }}
-      </span>
-
-      @if (tracked(); as time) {
-        <span class="sep"></span>
-        <span class="meta-item" [class.running]="task().startedAt !== null" title="Temps passé">
-          <app-icon name="play" [size]="12" />
-          {{ time }}
-        </span>
-      }
-
-      @if (task().subtasks.length > 0) {
-        <span class="sep"></span>
-        <span class="meta-item" [title]="doneSubtasks() + ' sous-tâche(s) terminée(s)'">
-          <app-icon name="subtasks" [size]="13" />
-          {{ doneSubtasks() }}/{{ task().subtasks.length }}
-        </span>
-        <span class="mini-progress" aria-hidden="true"><i [style.width.%]="progress()"></i></span>
-      }
-
-      @if (task().images.length > 0) {
-        <span class="sep"></span>
-        <span class="meta-item" title="Images jointes">
-          <app-icon name="image" [size]="13" />
-          {{ task().images.length }}
-        </span>
-      }
-    </div>
   </div>
 
   @if (!task().done) {
-    <button
-      class="start-btn"
-      type="button"
-      title="Ne pas faire"
-      aria-label="Ne pas faire cette tâche"
-      (click)="onDrop($event)"
-    >
-      <app-icon name="ban" [size]="14" [strokeWidth]="2" />
-    </button>
-
-    <button
-      class="start-btn defer-btn"
-      type="button"
-      [attr.title]="'Reprendre ' + resumeLabel()"
-      [attr.aria-label]="'Reprendre ' + resumeLabel()"
-      (click)="onDefer($event)"
-    >
-      <app-icon name="sunrise" [size]="14" [strokeWidth]="2" />
-    </button>
-
-    <button
-      class="start-btn"
-      type="button"
-      [class.on]="task().startedAt !== null"
-      [attr.title]="task().startedAt !== null ? 'Mettre en pause' : (store.settings().timeTracking ? 'Commencer et chronométrer' : 'Commencer')"
-      [attr.aria-label]="task().startedAt !== null ? 'Mettre en pause' : 'Commencer la tâche'"
-      (click)="onStart($event)"
-    >
-      <app-icon [name]="task().startedAt !== null ? 'pause' : 'play'" [size]="13" [strokeWidth]="2.2" />
-    </button>
+    <div class="actions">
+      <button class="act" type="button" title="Ne pas faire" aria-label="Ne pas faire cette tâche" (click)="onDrop($event)">
+        <app-icon name="ban" [size]="14" [strokeWidth]="2" />
+      </button>
+      <button
+        class="act"
+        type="button"
+        [attr.title]="'Reprendre ' + resumeLabel()"
+        [attr.aria-label]="'Reprendre ' + resumeLabel()"
+        (click)="onDefer($event)"
+      >
+        <app-icon name="sunrise" [size]="14" [strokeWidth]="2" />
+      </button>
+      <button
+        class="act"
+        type="button"
+        [class.on]="task().startedAt !== null"
+        [attr.title]="task().startedAt !== null ? 'Mettre en pause' : (store.settings().timeTracking ? 'Commencer et chronométrer' : 'Commencer')"
+        [attr.aria-label]="task().startedAt !== null ? 'Mettre en pause' : 'Commencer la tâche'"
+        (click)="onStart($event)"
+      >
+        <app-icon [name]="task().startedAt !== null ? 'pause' : 'play'" [size]="13" [strokeWidth]="2.2" />
+      </button>
+    </div>
   }
-
-  <span class="chevron" aria-hidden="true">
-    <app-icon name="chevron-right" [size]="15" />
-  </span>
 </article>

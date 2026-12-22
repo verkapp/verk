@@ -1,0 +1,170 @@
+<section
+  class="calendar"
+  [class.compact]="compact()"
+  [class.week]="mode() === 'week'"
+  [class.busy]="gesture()?.moved"
+  [style.--hour.px]="hourHeight()"
+  [style.--days]="days().length"
+>
+  @if (compact()) {
+    <header class="cal-bar">
+      <div class="bar-title">
+        <h2>{{ title() }}</h2>
+        <p>{{ subtitle() }}</p>
+      </div>
+      <div class="stepper">
+        <button type="button" (click)="step(-1)" aria-label="Jour précédent"><app-icon name="chevron-left" [size]="14" /></button>
+        <button type="button" (click)="goToday()" title="Revenir à aujourd’hui" aria-label="Aujourd’hui"><app-icon name="dot" [size]="14" /></button>
+        <button type="button" (click)="step(1)" aria-label="Jour suivant"><app-icon name="chevron-right" [size]="14" /></button>
+      </div>
+      <button class="icon-btn" type="button" (click)="closePanel.emit()" title="Masquer l’agenda" aria-label="Masquer l’agenda">
+        <app-icon name="close" [size]="15" />
+      </button>
+    </header>
+  } @else {
+    <header class="page-head cal-head">
+      <div>
+        <h1>{{ title() }} <app-tag-filter /></h1>
+        <p class="page-sub">{{ subtitle() }}</p>
+      </div>
+      <div class="head-actions">
+        <div class="seg" role="group" aria-label="Affichage">
+          <button type="button" [class.active]="mode() === 'day'" (click)="setMode('day')">Jour</button>
+          <button type="button" [class.active]="mode() === 'week'" (click)="setMode('week')">Semaine</button>
+        </div>
+        <div class="stepper">
+          <button type="button" (click)="step(-1)" [attr.aria-label]="mode() === 'week' ? 'Semaine précédente' : 'Jour précédent'">
+            <app-icon name="chevron-left" [size]="14" />
+          </button>
+          <button type="button" (click)="goToday()">Aujourd’hui</button>
+          <button type="button" (click)="step(1)" [attr.aria-label]="mode() === 'week' ? 'Semaine suivante' : 'Jour suivant'">
+            <app-icon name="chevron-right" [size]="14" />
+          </button>
+        </div>
+      </div>
+    </header>
+  }
+
+  <!-- Day headers (week view) and the « journée » row of deadlines without a slot. -->
+  <div class="cal-top">
+    @if (mode() === 'week') {
+      <div class="day-heads">
+        <span class="gutter"></span>
+        @for (day of days(); track day.key) {
+          <button class="day-head" type="button" [class.today]="day.isToday" [class.weekend]="day.isWeekend" (click)="openDay(day)">
+            <span class="dh-weekday">{{ day.weekday }}</span>
+            <span class="dh-number">{{ day.dayNumber }}</span>
+            @if (day.planned > 0) {
+              <span class="dh-load">{{ day.load }}</span>
+            }
+          </button>
+        }
+      </div>
+    }
+    @if (hasAllDay() || gesture()?.kind === 'move') {
+      <div class="allday">
+        <span class="gutter allday-label">journée</span>
+        @for (items of allDay(); track $index; let dayIndex = $index) {
+          <div
+            class="allday-cell"
+            [class.drop]="dropDay() === dayIndex"
+            (dragenter)="onAllDayDragOver($event, dayIndex)"
+            (dragover)="onAllDayDragOver($event, dayIndex)"
+            (dragleave)="dropDay.set(null)"
+            (drop)="onAllDayDrop($event)"
+          >
+            @for (item of items; track item.task.id) {
+              <button
+                class="chip"
+                type="button"
+                draggable="true"
+                [class]="'chip tone-' + item.tone"
+                (dragstart)="onChipDragStart($event, item.task)"
+                (dragend)="store.draggedTaskId.set(null)"
+                (click)="openTask.emit(item.task.id)"
+                (contextmenu)="onTaskMenu($event, item.task)"
+                [attr.title]="item.task.title + ' · glisse dans la grille pour planifier'"
+              >
+                <span class="chip-box"></span>
+                <span class="chip-title">{{ item.task.title }}</span>
+                @if (item.task.tags.length > 0) {
+                  <app-task-tags [ids]="item.task.tags" [compact]="true" />
+                }
+                @if (item.label) {
+                  <span class="chip-meta"><app-icon name="flag" [size]="11" [strokeWidth]="2" />{{ item.label }}</span>
+                }
+              </button>
+            }
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  <div class="cal-scroll" #scroller>
+    <div class="grid" [style.height.px]="hourHeight() * 24">
+      <div class="hours" aria-hidden="true">
+        @for (hour of hours; track hour) {
+          @if (hour > 0) {
+            <span class="hour" [style.top.px]="top(hour * 60)">{{ hourLabel(hour) }}</span>
+          }
+        }
+      </div>
+
+      @for (day of days(); track day.key; let dayIndex = $index) {
+        <div
+          class="day-col"
+          [class.today]="day.isToday"
+          [class.weekend]="day.isWeekend"
+          (pointerdown)="onColumnPointerDown($event, dayIndex)"
+          (contextmenu)="onColumnMenu($event, dayIndex)"
+          (dragenter)="onGridDragOver($event, dayIndex)"
+          (dragover)="onGridDragOver($event, dayIndex)"
+          (dragleave)="onGridDragLeave($event)"
+          (drop)="onGridDrop($event)"
+        >
+          @for (placed of events()[dayIndex]; track placed.task.id) {
+            <div
+              class="event"
+              role="button"
+              tabindex="0"
+              [class]="'event tone-' + placed.tone"
+              [class.short]="placed.end - placed.start < 45"
+              [class.lifted]="ghost()?.taskId === placed.task.id"
+              [style.top.px]="top(placed.start) + 1"
+              [style.height.px]="height(placed.start, placed.end)"
+              [style.left]="'calc(' + (placed.col / placed.cols) * 100 + '% + 2px)'"
+              [style.width]="'calc(' + 100 / placed.cols + '% - 4px)'"
+              (pointerdown)="onEventPointerDown($event, placed, dayIndex, 'move')"
+              (contextmenu)="onTaskMenu($event, placed.task)"
+              (keydown.enter)="openTask.emit(placed.task.id)"
+              [attr.aria-label]="placed.task.title + ', ' + placed.timeLabel"
+            >
+              <span class="ev-title">{{ placed.task.title }}</span>
+              <span class="ev-time">{{ placed.timeLabel }}</span>
+              @if (placed.task.tags.length > 0) {
+                <app-task-tags class="ev-tags" [ids]="placed.task.tags" [compact]="placed.end - placed.start < 60" />
+              }
+              @if (!placed.task.done) {
+                <span class="ev-resize" (pointerdown)="onEventPointerDown($event, placed, dayIndex, 'resize')" aria-hidden="true"></span>
+              }
+            </div>
+          }
+
+          @if (ghost(); as g) {
+            @if (g.day === dayIndex) {
+              <div class="ghost" [style.top.px]="top(g.start) + 1" [style.height.px]="height(g.start, g.start + g.duration)">
+                <span class="ev-title">{{ g.title }}</span>
+                <span class="ev-time">{{ minuteLabel(g.start) }} – {{ minuteLabel(g.start + g.duration) }}</span>
+              </div>
+            }
+          }
+
+          @if (day.isToday) {
+            <div class="now" [style.top.px]="top(nowTop())" aria-hidden="true"></div>
+          }
+        </div>
+      }
+    </div>
+  </div>
+</section>

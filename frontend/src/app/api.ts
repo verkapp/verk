@@ -1,18 +1,7 @@
 import { Call, Events } from '@wailsio/runtime';
 
 import { mockCall } from './mock';
-import {
-  AppInfo,
-  AttachmentInput,
-  ClaudeStatus,
-  NotificationStatus,
-  Profile,
-  Settings,
-  SyncStatus,
-  Task,
-  TaskInput,
-  UpdateInfo,
-} from './models';
+import { AppInfo, AttachmentInput, ClaudeStatus, NotificationStatus, Profile, Settings, SyncStatus, Tag, Task, TaskInput, UpdateInfo } from './models';
 
 /** Fully qualified Go type that the Wails v3 service binds (package.Type). */
 const SERVICE = 'verk/src.App';
@@ -63,6 +52,11 @@ export const api = {
   reorderSubtasks: (taskId: string, ids: string[]) => call<Task>('ReorderSubtasks', taskId, ids),
 
   listProfiles: () => call<Profile[]>('ListProfiles'),
+  listTags: () => call<Tag[]>('ListTags'),
+  createTag: (name: string, color = '') => call<Tag>('CreateTag', name, color),
+  updateTag: (id: string, name: string, color: string) => call<Tag>('UpdateTag', id, name, color),
+  deleteTag: (id: string) => call<void>('DeleteTag', id),
+  setTaskTags: (id: string, tags: string[]) => call<Task>('SetTaskTags', id, tags),
   createProfile: (name: string) => call<Profile>('CreateProfile', name),
   updateProfile: (id: string, name: string, color: string) => call<Profile>('UpdateProfile', id, name, color),
   setProfileAutoDefer: (id: string, at: string) => call<Profile>('SetProfileAutoDefer', id, at),
@@ -88,6 +82,10 @@ export const api = {
   testNotification: () => call<void>('TestNotification'),
 
   openDataFolder: () => call<void>('OpenDataFolder'),
+  hideOverlay: () => call<void>('HideOverlay'),
+  getOverlayPosition: () => call<string>('GetOverlayPosition'),
+  setOverlayPosition: (position: string) => call<void>('SetOverlayPosition', position),
+  openTaskInMain: (id: string) => call<void>('OpenTaskInMain', id),
   appInfo: () => call<AppInfo>('AppInfo'),
 
   updateStatus: () => call<UpdateInfo>('UpdateStatus'),

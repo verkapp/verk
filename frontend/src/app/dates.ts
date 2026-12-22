@@ -263,3 +263,131 @@ export function formatDuration(ms: number): string {
   const rest = minutes % 60;
   return rest === 0 ? `${hours} h` : `${hours} h ${String(rest).padStart(2, '0')}`;
 }
+
+/* ------------------------------ planned slots ------------------------------ */
+
+const HOUR = 3_600_000;
+/** Length shown for a planned slot whose duration was left at 0. */
+export const DEFAULT_DURATION = 60;
+
+export const DURATIONS: { value: number; label: string }[] = [
+  { value: 15, label: '15 min' },
+  { value: 30, label: '30 min' },
+  { value: 45, label: '45 min' },
+  { value: 60, label: '1 h' },
+  { value: 90, label: '1 h 30' },
+  { value: 120, label: '2 h' },
+  { value: 180, label: '3 h' },
+  { value: 240, label: '4 h' },
+];
+
+/** Effective length of a planned slot, in minutes. */
+export function slotMinutes(task: Task): number {
+  return task.duration > 0 ? task.duration : DEFAULT_DURATION;
+}
+
+/** End of a planned slot (ms), or null when the task is not planned. */
+export function slotEnd(task: Task): number | null {
+  return task.plannedAt === null ? null : task.plannedAt + slotMinutes(task) * 60_000;
+}
+
+/** « 09:00 – 10:30 » for a planned task. */
+export function formatSlot(task: Task): string | null {
+  const end = slotEnd(task);
+  if (task.plannedAt === null || end === null) {
+    return null;
+  }
+  return `${formatTime(task.plannedAt)} – ${formatTime(end)}`;
+}
+
+/** « 1 h 30 » from minutes. */
+export function formatMinutes(minutes: number): string {
+  if (minutes < 60) {
+    return `${minutes} min`;
+  }
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0 ? `${hours} h` : `${hours} h ${String(rest).padStart(2, '0')}`;
+}
+
+export function toPlanInputs(value: number | null): { date: string; time: string } {
+  if (value === null) {
+    return { date: '', time: '' };
+  }
+  const date = new Date(value);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    date: `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
+    time: `${pad(date.getHours())}:${pad(date.getMinutes())}`,
+  };
+}
+
+export function fromPlanInputs(date: string, time: string): number | null {
+  if (!date) {
+    return null;
+  }
+  const [year, month, day] = date.split('-').map(Number);
+  const [hours, minutes] = (time || '09:00').split(':').map(Number);
+  return new Date(year, month - 1, day, hours, minutes, 0, 0).getTime();
+}
+
+export function addDays(value: number | Date, days: number): Date {
+  const date = new Date(value);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, date.getHours(), date.getMinutes());
+}
+
+/** Monday of the week that contains the date, at midnight. */
+export function startOfWeek(value: number | Date): Date {
+  const date = startOfDay(value);
+  const offset = (date.getDay() + 6) % 7;
+  return addDays(date, -offset);
+}
+
+/** Whole days from a to b (both reduced to midnight), DST-safe. */
+export function daysBetween(a: number | Date, b: number | Date): number {
+  return Math.round((startOfDay(b).getTime() - startOfDay(a).getTime()) / DAY);
+}
+
+/** Minutes since midnight. */
+export function minutesOfDay(value: number): number {
+  const date = new Date(value);
+  return date.getHours() * 60 + date.getMinutes();
+}
+
+/** Planned minutes of open tasks for one day. */
+export function plannedMinutesOn(tasks: Task[], day: number | Date): number {
+  return tasks
+    .filter((task) => !task.done && task.plannedAt !== null && isSameDay(task.plannedAt, day))
+    .reduce((sum, task) => sum + slotMinutes(task), 0);
+}
+
+/** Relative deadline for compact lists: « 3 j », « 2 sem. », « -1 mois ». */
+export function relativeDue(due: number, now = Date.now()): string {
+  const days = daysBetween(now, due);
+  const sign = days < 0 ? '-' : '';
+  const abs = Math.abs(days);
+  if (abs === 0) {
+    return hasSpecificTime(due) ? formatTime(due) : 'auj.';
+  }
+  if (abs < 14) {
+    return `${sign}${abs} j`;
+  }
+  if (abs < 60) {
+    return `${sign}${Math.round(abs / 7)} sem.`;
+  }
+  if (abs < 730) {
+    return `${sign}${Math.round(abs / 30.4)} mois`;
+  }
+  return `${sign}${Math.round(abs / 365)} ans`;
+}
+
+export const HOUR_MS = HOUR;
+
+/** Deadline on another day that keeps the task's time of day (end of day otherwise). */
+export function dueOnDay(task: Task, day: Date): number {
+  if (task.dueAt !== null && hasSpecificTime(task.dueAt)) {
+    const time = new Date(task.dueAt);
+    return new Date(day.getFullYear(), day.getMonth(), day.getDate(), time.getHours(), time.getMinutes()).getTime();
+  }
+  return endOfDay(day).getTime();
+}

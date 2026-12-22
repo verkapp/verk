@@ -14,9 +14,11 @@ import {
 } from '@angular/core';
 
 import { errorMessage } from '../api';
-import { formatCreatedAt, fromDueInputs, resumeDay, toDueInputs } from '../dates';
+import { DEFAULT_DURATION, DURATIONS, formatCreatedAt, formatMinutes, fromDueInputs, fromPlanInputs, resumeDay, toDueInputs, toPlanInputs } from '../dates';
 import { Subtask, Task, TaskImage } from '../models';
 import { Store } from '../store';
+import { TagPickerComponent } from '../ui/tag-picker.component';
+import { DropdownComponent, DropdownOption } from '../ui/dropdown.component';
 import { IconComponent } from '../ui/icon.component';
 
 interface TimePreset {
@@ -49,7 +51,7 @@ function isPresetTime(time: string): boolean {
 @Component({
   selector: 'app-task-drawer',
   standalone: true,
-  imports: [IconComponent],
+  imports: [IconComponent, DropdownComponent, TagPickerComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './task-drawer.component.html',
   styleUrl: './task-drawer.component.css',
@@ -59,6 +61,8 @@ export class TaskDrawerComponent implements OnInit, AfterViewInit {
 
   readonly task = input<Task | null>(null);
   readonly presetDue = input<number | null>(null);
+  /** Slot to book when the task is created from the calendar. */
+  readonly presetPlan = input<{ at: number; duration: number } | null>(null);
   readonly closed = output<void>();
 
   readonly title = signal('');
@@ -67,6 +71,11 @@ export class TaskDrawerComponent implements OnInit, AfterViewInit {
   readonly dueTime = signal('');
   readonly customTime = signal(false);
   readonly profileId = signal('');
+  /** IDs of the shared tags on the task. */
+  readonly tags = signal<string[]>([]);
+  readonly planDate = signal('');
+  readonly planTime = signal('');
+  readonly planDuration = signal(DEFAULT_DURATION);
   readonly taskId = signal<string | null>(null);
   readonly createdAt = signal<number | null>(null);
   readonly isDone = signal(false);
@@ -99,7 +108,14 @@ export class TaskDrawerComponent implements OnInit, AfterViewInit {
     return created ? `Créée le ${formatCreatedAt(created)}` : 'À la création';
   });
   readonly dueAt = computed(() => fromDueInputs(this.dueDate(), this.dueTime()));
-  readonly timePresets = TIME_PRESETS;
+  readonly plannedAt = computed(() => fromPlanInputs(this.planDate(), this.planTime()));
+  readonly timeOptions: DropdownOption[] = [
+    ...TIME_PRESETS.map((preset) => ({ value: preset.id, label: preset.label })),
+    { value: 'custom', label: 'Heure précise…' },
+  ];
+  readonly profileOptions = computed<DropdownOption[]>(() =>
+    this.store.profiles().map((profile) => ({ value: profile.id, label: profile.name, color: profile.color })),
+  );
   readonly timePreset = computed(() => {
     if (this.customTime()) {
       return 'custom';
@@ -126,6 +142,13 @@ export class TaskDrawerComponent implements OnInit, AfterViewInit {
       this.dueTime.set(due.time);
       this.customTime.set(!isPresetTime(due.time));
       this.profileId.set(this.store.activeProfile()?.id ?? '');
+      // A task created while a tag is picked in the sidebar gets that tag.
+      const filter = this.store.activeTag();
+      this.tags.set(filter ? [filter.id] : []);
+      const plan = this.presetPlan();
+      if (plan) {
+        this.setPlanInputs(plan.at, plan.duration);
+      }
     }
   }
 
@@ -218,10 +241,12 @@ export class TaskDrawerComponent implements OnInit, AfterViewInit {
     this.title.set(task.title);
     this.description.set(task.description);
     this.profileId.set(task.profileId);
+    this.tags.set(task.tags);
     const due = toDueInputs(task.dueAt);
     this.dueDate.set(due.date);
     this.dueTime.set(due.time);
     this.customTime.set(!isPresetTime(due.time));
+    this.setPlanInputs(task.plannedAt, task.duration);
     this.subtasks.set(task.subtasks);
     this.images.set(task.images);
   }
@@ -234,6 +259,11 @@ export class TaskDrawerComponent implements OnInit, AfterViewInit {
       this.taskId.set(task.id);
       this.createdAt.set(task.createdAt);
     }
+  }
+
+  onTagsChange(tags: string[]): void {
+    this.tags.set(tags);
+    this.markDirty();
   }
 
   private markDirty(): void {
@@ -259,7 +289,15 @@ export class TaskDrawerComponent implements OnInit, AfterViewInit {
     if (!title) {
       return Promise.resolve(null);
     }
-    const input = { title, description: this.description(), dueAt: this.dueAt(), profileId: this.profileId() };
+    const input = {
+      title,
+      description: this.description(),
+      dueAt: this.dueAt(),
+      plannedAt: this.plannedAt(),
+      duration: this.planDuration(),
+      profileId: this.profileId(),
+      tags: this.tags(),
+    };
     this.dirty.set(false);
     this.saving.set(true);
 
@@ -365,6 +403,50 @@ export class TaskDrawerComponent implements OnInit, AfterViewInit {
 
   onProfileChange(value: string): void {
     this.profileId.set(value);
+    this.markDirty();
+  }
+
+  private setPlanInputs(at: number | null, duration: number): void {
+    const plan = toPlanInputs(at);
+    this.planDate.set(plan.date);
+    this.planTime.set(plan.time);
+    this.planDuration.set(duration > 0 ? duration : DEFAULT_DURATION);
+  }
+
+  /** The duration list, plus the current value when it was set by a calendar drag. */
+  readonly durationOptions = computed<DropdownOption[]>(() => {
+    const current = this.planDuration();
+    const list = DURATIONS.some((option) => option.value === current)
+      ? DURATIONS
+      : [...DURATIONS, { value: current, label: formatMinutes(current) }].sort((a, b) => a.value - b.value);
+    return list.map((option) => ({ value: String(option.value), label: option.label }));
+  });
+
+  onPlanDate(value: string): void {
+    this.planDate.set(value);
+    if (value && !this.planTime()) {
+      this.planTime.set('09:00');
+    }
+    if (!value) {
+      this.planTime.set('');
+    }
+    this.markDirty();
+  }
+
+  onPlanTime(value: string): void {
+    this.planTime.set(value);
+    this.markDirty();
+  }
+
+  onPlanDuration(value: string): void {
+    this.planDuration.set(Number(value) || 0);
+    this.markDirty();
+  }
+
+  clearPlan(): void {
+    this.planDate.set('');
+    this.planTime.set('');
+    this.planDuration.set(DEFAULT_DURATION);
     this.markDirty();
   }
 

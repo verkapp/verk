@@ -387,18 +387,6 @@
   flex: 1;
   min-width: 0;
   height: 38px;
-  padding: 0 9px;
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  background: var(--surface);
-  font-size: 12.3px;
-  color: var(--text-soft);
-  outline: none;
-}
-
-.select:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
 .split-row .btn {

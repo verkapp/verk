@@ -34,6 +34,7 @@ type snapshot struct {
 	Version     int                 `json:"version"`
 	GeneratedAt int64               `json:"generatedAt"`
 	Profiles    []snapshotProfile   `json:"profiles"`
+	Tags        []snapshotTag       `json:"tags,omitempty"`
 	Tasks       []snapshotTask      `json:"tasks"`
 	Subtasks    []snapshotSubtask   `json:"subtasks"`
 	Images      []snapshotImage     `json:"images"`
@@ -52,6 +53,17 @@ type snapshotProfile struct {
 	AutoDeferAt string `json:"autoDeferAt,omitempty"`
 }
 
+// snapshotTag is a shared tag. Tags live in tags.json at the root of the
+// sync repository, since they belong to no profile.
+type snapshotTag struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Color     string `json:"color"`
+	Position  int    `json:"position"`
+	CreatedAt int64  `json:"createdAt"`
+	UpdatedAt int64  `json:"updatedAt"`
+}
+
 type snapshotTask struct {
 	ID          string `json:"id"`
 	ProfileID   string `json:"profileId"`
@@ -62,6 +74,12 @@ type snapshotTask struct {
 	Position    int64  `json:"position"`
 	CreatedAt   int64  `json:"createdAt"`
 	DueAt       *int64 `json:"dueAt"`
+	// PlannedAt and Duration are omitted when unset so task files written
+	// before the calendar existed stay byte-identical.
+	PlannedAt *int64 `json:"plannedAt,omitempty"`
+	Duration  int64  `json:"duration,omitempty"`
+	// Tags is the tasks.tags column: tag IDs separated by commas.
+	Tags        string `json:"tags,omitempty"`
 	CompletedAt *int64 `json:"completedAt"`
 	StartedAt   *int64 `json:"startedAt"`
 	TimeSpent   int64  `json:"timeSpent"`
@@ -96,6 +114,7 @@ type snapshotTombstone struct {
 type snapshotBody struct {
 	Version    int                 `json:"version"`
 	Profiles   []snapshotProfile   `json:"profiles"`
+	Tags       []snapshotTag       `json:"tags,omitempty"`
 	Tasks      []snapshotTask      `json:"tasks"`
 	Subtasks   []snapshotSubtask   `json:"subtasks"`
 	Images     []snapshotImage     `json:"images"`
@@ -106,6 +125,7 @@ func (s snapshot) body() snapshotBody {
 	return snapshotBody{
 		Version:    s.Version,
 		Profiles:   s.Profiles,
+		Tags:       s.Tags,
 		Tasks:      s.Tasks,
 		Subtasks:   s.Subtasks,
 		Images:     s.Images,
@@ -117,6 +137,7 @@ func emptySnapshot() snapshot {
 	return snapshot{
 		Version:    snapshotVersion,
 		Profiles:   []snapshotProfile{},
+		Tags:       []snapshotTag{},
 		Tasks:      []snapshotTask{},
 		Subtasks:   []snapshotSubtask{},
 		Images:     []snapshotImage{},
@@ -140,6 +161,9 @@ func decodeSnapshot(data []byte) (snapshot, error) {
 	}
 	if out.Profiles == nil {
 		out.Profiles = []snapshotProfile{}
+	}
+	if out.Tags == nil {
+		out.Tags = []snapshotTag{}
 	}
 	if out.Subtasks == nil {
 		out.Subtasks = []snapshotSubtask{}
@@ -178,14 +202,33 @@ func (s *store) snapshot() (snapshot, error) {
 		return snapshot{}, err
 	}
 
-	rows, err := s.db.Query(`SELECT id, profile_id, title, description, done, wont_do, position, created_at, due_at, completed_at, started_at, time_spent, updated_at FROM tasks ORDER BY id`)
+	tagRows, err := s.db.Query(`SELECT id, name, color, position, created_at, updated_at FROM tags ORDER BY position, created_at, id`)
+	if err != nil {
+		return snapshot{}, err
+	}
+	for tagRows.Next() {
+		var t snapshotTag
+		if err := tagRows.Scan(&t.ID, &t.Name, &t.Color, &t.Position, &t.CreatedAt, &t.UpdatedAt); err != nil {
+			_ = tagRows.Close()
+			return snapshot{}, err
+		}
+		out.Tags = append(out.Tags, t)
+	}
+	if err := tagRows.Close(); err != nil {
+		return snapshot{}, err
+	}
+	if err := tagRows.Err(); err != nil {
+		return snapshot{}, err
+	}
+
+	rows, err := s.db.Query(`SELECT id, profile_id, title, description, done, wont_do, position, created_at, due_at, planned_at, duration, tags, completed_at, started_at, time_spent, updated_at FROM tasks ORDER BY id`)
 	if err != nil {
 		return snapshot{}, err
 	}
 	for rows.Next() {
 		var t snapshotTask
 		var done, wontDo int
-		if err := rows.Scan(&t.ID, &t.ProfileID, &t.Title, &t.Description, &done, &wontDo, &t.Position, &t.CreatedAt, &t.DueAt, &t.CompletedAt, &t.StartedAt, &t.TimeSpent, &t.UpdatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.ProfileID, &t.Title, &t.Description, &done, &wontDo, &t.Position, &t.CreatedAt, &t.DueAt, &t.PlannedAt, &t.Duration, &t.Tags, &t.CompletedAt, &t.StartedAt, &t.TimeSpent, &t.UpdatedAt); err != nil {
 			_ = rows.Close()
 			return snapshot{}, err
 		}
@@ -320,6 +363,37 @@ func mergeSnapshots(local, remote snapshot, now int64) snapshot {
 		out.Profiles = append(out.Profiles, win)
 		survivingProfiles[id] = true
 	}
+	localTags := map[string]snapshotTag{}
+	for _, t := range local.Tags {
+		localTags[t.ID] = t
+	}
+	remoteTags := map[string]snapshotTag{}
+	for _, t := range remote.Tags {
+		remoteTags[t.ID] = t
+	}
+	survivingTags := map[string]bool{}
+	for _, id := range unionKeys(localTags, remoteTags) {
+		l, lok := localTags[id]
+		r, rok := remoteTags[id]
+		var win snapshotTag
+		switch {
+		case lok && rok:
+			win = l
+			if remoteWins(l.UpdatedAt, r.UpdatedAt, mustJSON(l), mustJSON(r)) {
+				win = r
+			}
+		case lok:
+			win = l
+		default:
+			win = r
+		}
+		if t, ok := tombs[tombstoneKey{tombstoneTag, id}]; ok && win.UpdatedAt <= t.DeletedAt {
+			continue
+		}
+		out.Tags = append(out.Tags, win)
+		survivingTags[id] = true
+	}
+
 	// Tasks always need a container. If a profile was deleted on another
 	// machine, its tasks fall back to the first remaining profile.
 	fallbackProfile := ""
@@ -360,6 +434,16 @@ func mergeSnapshots(local, remote snapshot, now int64) snapshot {
 		}
 		if !survivingProfiles[win.ProfileID] {
 			win.ProfileID = fallbackProfile
+		}
+		// A tag deleted on another machine leaves the tasks that carried it.
+		if win.Tags != "" {
+			kept := []string{}
+			for _, tagID := range decodeTags(win.Tags) {
+				if survivingTags[tagID] {
+					kept = append(kept, tagID)
+				}
+			}
+			win.Tags = encodeTags(kept)
 		}
 		out.Tasks = append(out.Tasks, win)
 		surviving[id] = true
@@ -431,6 +515,7 @@ func mergeSnapshots(local, remote snapshot, now int64) snapshot {
 		}
 		return a.ID < b.ID
 	})
+	sortTags(out.Tags)
 	sort.Slice(out.Tasks, func(i, j int) bool { return out.Tasks[i].ID < out.Tasks[j].ID })
 	sort.Slice(out.Subtasks, func(i, j int) bool {
 		a, b := out.Subtasks[i], out.Subtasks[j]
@@ -600,7 +685,7 @@ func (s *store) replaceSnapshot(snap snapshot) error {
 	}
 	defer tx.Rollback()
 
-	for _, stmt := range []string{`DELETE FROM subtasks`, `DELETE FROM images`, `DELETE FROM tasks`, `DELETE FROM profiles`, `DELETE FROM tombstones`} {
+	for _, stmt := range []string{`DELETE FROM subtasks`, `DELETE FROM images`, `DELETE FROM tasks`, `DELETE FROM profiles`, `DELETE FROM tags`, `DELETE FROM tombstones`} {
 		if _, err := tx.Exec(stmt); err != nil {
 			return err
 		}
@@ -611,10 +696,16 @@ func (s *store) replaceSnapshot(snap snapshot) error {
 			return err
 		}
 	}
+	for _, t := range snap.Tags {
+		if _, err := tx.Exec(`INSERT INTO tags (id, name, color, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+			t.ID, t.Name, t.Color, t.Position, t.CreatedAt, t.UpdatedAt); err != nil {
+			return err
+		}
+	}
 	for _, t := range snap.Tasks {
-		if _, err := tx.Exec(`INSERT INTO tasks (id, profile_id, title, description, done, wont_do, position, created_at, due_at, completed_at, started_at, time_spent, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			t.ID, t.ProfileID, t.Title, t.Description, boolInt(t.Done), boolInt(t.Done && t.WontDo), t.Position, t.CreatedAt, t.DueAt, t.CompletedAt, t.StartedAt, t.TimeSpent, t.UpdatedAt); err != nil {
+		if _, err := tx.Exec(`INSERT INTO tasks (id, profile_id, title, description, done, wont_do, position, created_at, due_at, planned_at, duration, tags, completed_at, started_at, time_spent, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			t.ID, t.ProfileID, t.Title, t.Description, boolInt(t.Done), boolInt(t.Done && t.WontDo), t.Position, t.CreatedAt, t.DueAt, normalizeDue(t.PlannedAt), normalizeDuration(t.Duration), encodeTags(decodeTags(t.Tags)), t.CompletedAt, t.StartedAt, t.TimeSpent, t.UpdatedAt); err != nil {
 			return err
 		}
 	}
@@ -733,4 +824,18 @@ func (s *store) saveSettingValues(values map[string]string) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// sortTags puts tags in their canonical order.
+func sortTags(tags []snapshotTag) {
+	sort.SliceStable(tags, func(i, j int) bool {
+		a, b := tags[i], tags[j]
+		if a.Position != b.Position {
+			return a.Position < b.Position
+		}
+		if a.CreatedAt != b.CreatedAt {
+			return a.CreatedAt < b.CreatedAt
+		}
+		return a.ID < b.ID
+	})
 }

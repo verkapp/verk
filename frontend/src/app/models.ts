@@ -40,18 +40,39 @@ export interface Task {
   position: number;
   createdAt: number;
   dueAt: number | null;
+  /** Start of the time slot booked in the calendar (independent of the deadline). */
+  plannedAt: number | null;
+  /** Length of the planned slot in minutes; 0 means the default length. */
+  duration: number;
   completedAt: number | null;
   startedAt: number | null;
   timeSpent: number;
+  /** IDs of the shared tags put on the task. */
+  tags: string[];
   subtasks: Subtask[];
   images: TaskImage[];
 }
+
+/** Coloured label shared by the tasks of every profile. */
+export interface Tag {
+  id: string;
+  name: string;
+  color: string;
+  position: number;
+}
+
+/** Colours offered for tags. */
+export const TAG_COLORS = ['#7b6cf0', '#4aa985', '#559fe0', '#ea8a62', '#dd7ba2', '#d3a640', '#8a8f98', '#e06a6a'];
 
 export interface TaskInput {
   title: string;
   description: string;
   dueAt: number | null;
+  plannedAt: number | null;
+  duration: number;
   profileId: string;
+  /** Replaces the task's tags; left out, they stay as they are. */
+  tags?: string[];
 }
 
 export interface Settings {
@@ -66,6 +87,11 @@ export interface Settings {
   claudeEnabled: boolean;
   claudePath: string;
   closeToTray: boolean;
+  /** Small always-on-top window showing the running task. */
+  focusOverlay: boolean;
+  /** Colour themes (see themes.ts) used in light and in dark mode. */
+  lightTheme: string;
+  darkTheme: string;
 }
 
 export interface NotificationStatus {
@@ -112,7 +138,7 @@ export interface UpdateInfo {
   error: string;
 }
 
-export type ViewName = 'today' | 'all' | 'coach' | 'history' | 'settings';
+export type ViewName = 'today' | 'all' | 'calendar' | 'timeline' | 'coach' | 'history' | 'settings';
 export type ThemeName = 'system' | 'light' | 'dark';
 
 export const THEMES: { id: ThemeName; label: string; icon: 'monitor' | 'today' | 'moon' }[] = [
@@ -121,7 +147,8 @@ export const THEMES: { id: ThemeName; label: string; icon: 'monitor' | 'today' |
   { id: 'dark', label: 'Sombre', icon: 'moon' },
 ];
 
-export type AccentName = 'lavande' | 'menthe' | 'ciel' | 'peche' | 'rose' | 'beurre';
+/** « theme » takes the accent of the colour theme. */
+export type AccentName = 'theme' | 'lavande' | 'menthe' | 'ciel' | 'peche' | 'rose' | 'beurre';
 export type TaskFilter = 'all' | 'overdue' | 'today' | 'undated';
 export type ToastTone = 'default' | 'error' | 'accent';
 

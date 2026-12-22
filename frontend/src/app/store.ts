@@ -1,6 +1,7 @@
 import { computed, Injectable, signal } from '@angular/core';
 
 import { api, errorMessage, onRuntimeEvent } from './api';
+import { DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME, themeAccentVariables, themeOrDefault, themeVariables } from './themes';
 import {
   compareOpenTasks,
   endOfToday,
@@ -23,6 +24,7 @@ import {
   Settings,
   Stats,
   SyncStatus,
+  Tag,
   Task,
   TaskInput,
   ToastMessage,
@@ -32,12 +34,33 @@ import {
 
 const DAY = 86_400_000;
 
+function readFlag(key: string, fallback: boolean): boolean {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : value === '1';
+  } catch {
+    return fallback;
+  }
+}
+
+/** The editable fields of a task, as UpdateTask expects them. */
+export function taskInputOf(task: Task): TaskInput {
+  return {
+    title: task.title,
+    description: task.description,
+    dueAt: task.dueAt,
+    plannedAt: task.plannedAt,
+    duration: task.duration,
+    profileId: task.profileId,
+  };
+}
+
 @Injectable({ providedIn: 'root' })
 export class Store {
   readonly tasks = signal<Task[]>([]);
   readonly profiles = signal<Profile[]>([]);
   readonly activeProfileId = signal<string>('');
-  readonly settings = signal<Settings>({ accent: 'lavande', theme: 'system', coachEnabled: true, coachOnStart: false, timeTracking: true, showMomentum: true, notifications: true, autoUpdate: true, claudeEnabled: true, claudePath: '', closeToTray: false });
+  readonly settings = signal<Settings>({ accent: 'lavande', theme: 'system', coachEnabled: true, coachOnStart: false, timeTracking: true, showMomentum: true, notifications: true, autoUpdate: true, claudeEnabled: true, claudePath: '', closeToTray: false, focusOverlay: false, lightTheme: 'verk-light', darkTheme: 'verk-dark' });
   readonly claude = signal<ClaudeStatus | null>(null);
   /** The coach needs both its own switch and the global Claude integration. */
   readonly coachActive = computed(() => this.settings().claudeEnabled && this.settings().coachEnabled);
@@ -54,14 +77,43 @@ export class Store {
   readonly nudgeLoading = signal(false);
   readonly nudgeError = signal<string | null>(null);
 
-  readonly activeProfile = computed(() =>
+  readonly activeProfile = computed<Profile | null>(() =>
     this.profiles().find((profile) => profile.id === this.activeProfileId()) ?? this.profiles()[0] ?? null,
   );
 
-  /** Tasks of the active profile. Profiles are containers: every view is scoped. */
+  /** Shared tags, in their order. */
+  readonly tags = signal<Tag[]>([]);
+  readonly tagById = computed(() => new Map(this.tags().map((tag) => [tag.id, tag])));
+  /** Tag the views are narrowed to (sidebar), or null. */
+  readonly tagFilter = signal<string | null>(null);
+  readonly activeTag = computed(() => {
+    const id = this.tagFilter();
+    return id ? (this.tagById().get(id) ?? null) : null;
+  });
+  /** Open tasks per tag, in the active profile. */
+  readonly tagCounts = computed<Record<string, number>>(() => {
+    const counts: Record<string, number> = {};
+    const profileId = this.activeProfile()?.id;
+    for (const task of this.tasks()) {
+      if (!task.done && (!profileId || task.profileId === profileId)) {
+        for (const id of task.tags) {
+          counts[id] = (counts[id] ?? 0) + 1;
+        }
+      }
+    }
+    return counts;
+  });
+
+  /**
+   * Tasks of the active profile. Profiles are containers: every view is
+   * scoped; a tag picked in the sidebar narrows them further.
+   */
   readonly scopedTasks = computed(() => {
     const profileId = this.activeProfile()?.id;
-    return profileId ? this.tasks().filter((task) => task.profileId === profileId) : this.tasks();
+    const tag = this.activeTag()?.id ?? null;
+    return this.tasks().filter(
+      (task) => (!profileId || task.profileId === profileId) && (!tag || task.tags.includes(tag)),
+    );
   });
 
   readonly profileCounts = computed<Record<string, number>>(() => {
@@ -130,6 +182,25 @@ export class Store {
 
   readonly coachNudge = computed(() => this.nudge());
 
+  /**
+   * Task being dragged from a list, so the calendar can take it without
+   * relying on custom drag data types (WebKit does not always expose them).
+   */
+  readonly draggedTaskId = signal<string | null>(null);
+
+  /** Day calendar shown next to the Today list. */
+  readonly dayPanel = signal(readFlag('verk.dayPanel', true));
+
+  toggleDayPanel(): void {
+    const next = !this.dayPanel();
+    this.dayPanel.set(next);
+    try {
+      localStorage.setItem('verk.dayPanel', next ? '1' : '0');
+    } catch {
+      // ignore storage restrictions
+    }
+  }
+
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   /** True while a manual refresh (reload + git sync) is running. */
   readonly refreshing = signal(false);
@@ -147,13 +218,15 @@ export class Store {
       void this.pollSync();
     }, 15_000);
     try {
-      const [tasks, settings, info, profiles] = await Promise.all([
+      const [tasks, settings, info, profiles, tags] = await Promise.all([
         api.listTasks(),
         api.getSettings(),
         api.appInfo(),
         api.listProfiles(),
+        api.listTags(),
       ]);
       this.tasks.set(tasks);
+      this.tags.set(tags);
       this.profiles.set(profiles);
       this.restoreProfile(profiles);
       this.info.set(info);
@@ -187,15 +260,44 @@ export class Store {
     document.documentElement.dataset['accent'] = accent;
   }
 
+  /** CSS variables a theme set on <html>, removed when it changes. */
+  private themeVariables: string[] = [];
+
   /** Follows the OS appearance while the theme setting is « Système ». */
   private readonly systemDark = window.matchMedia?.('(prefers-color-scheme: dark)');
   private systemDarkListening = false;
 
-  /** Resolves the theme setting to data-theme="light" | "dark" on <html>. */
+  /**
+   * Resolves the mode to data-theme="light" | "dark" on <html>, then paints
+   * the colour theme picked for that mode (and its accent when asked).
+   */
   private applyTheme(): void {
-    const theme = this.settings().theme;
-    const dark = theme === 'dark' || (theme === 'system' && !!this.systemDark?.matches);
-    document.documentElement.dataset['theme'] = dark ? 'dark' : 'light';
+    const settings = this.settings();
+    const mode = settings.theme;
+    const dark = mode === 'dark' || (mode === 'system' && !!this.systemDark?.matches);
+    const root = document.documentElement;
+    root.dataset['theme'] = dark ? 'dark' : 'light';
+    const theme = themeOrDefault(dark ? settings.darkTheme : settings.lightTheme, dark);
+    root.dataset['palette'] = theme.id;
+    const variables: Record<string, string> = {
+      ...(theme.id === DEFAULT_LIGHT_THEME || theme.id === DEFAULT_DARK_THEME ? {} : themeVariables(theme)),
+      ...(settings.accent === 'theme' ? themeAccentVariables(theme) : {}),
+    };
+    for (const name of this.themeVariables) {
+      if (!(name in variables)) {
+        root.style.removeProperty(name);
+      }
+    }
+    for (const [name, value] of Object.entries(variables)) {
+      root.style.setProperty(name, value);
+    }
+    this.themeVariables = Object.keys(variables);
+    try {
+      // index.html paints them before Angular starts, so there is no flash.
+      localStorage.setItem('verk.themeVariables', JSON.stringify({ dark, variables }));
+    } catch {
+      // ignore storage restrictions
+    }
     if (!this.systemDarkListening && this.systemDark) {
       this.systemDarkListening = true;
       this.systemDark.addEventListener('change', () => this.applyTheme());
@@ -230,6 +332,62 @@ export class Store {
     } catch {
       // ignore storage restrictions
     }
+  }
+
+  /** Creates a tag, or returns the existing one with that name. */
+  async createTag(name: string, color = ''): Promise<Tag | null> {
+    try {
+      const tag = await api.createTag(name, color);
+      this.tags.set(await api.listTags());
+      return tag;
+    } catch (error) {
+      this.fail(error);
+      return null;
+    }
+  }
+
+  async updateTag(id: string, name: string, color: string): Promise<void> {
+    const previous = this.tags();
+    this.tags.update((tags) => tags.map((tag) => (tag.id === id ? { ...tag, name: name.trim() || tag.name, color } : tag)));
+    try {
+      await api.updateTag(id, name, color);
+      this.tags.set(await api.listTags());
+    } catch (error) {
+      this.tags.set(previous);
+      this.fail(error);
+    }
+  }
+
+  async deleteTag(id: string): Promise<void> {
+    const tag = this.tagById().get(id);
+    try {
+      await this.mutate(api.deleteTag(id));
+      if (this.tagFilter() === id) {
+        this.tagFilter.set(null);
+      }
+      if (tag) {
+        this.notify(`Étiquette « ${tag.name} » supprimée.`);
+      }
+    } catch (error) {
+      this.fail(error);
+    }
+  }
+
+  /** Replaces the tags of a task, shown at once then saved. */
+  async setTaskTags(task: Task, tags: string[]): Promise<void> {
+    this.tasks.update((tasks) => tasks.map((item) => (item.id === task.id ? { ...item, tags } : item)));
+    try {
+      await this.mutate(api.setTaskTags(task.id, tags));
+    } catch (error) {
+      this.fail(error);
+      await this.reload().catch(() => undefined);
+    }
+  }
+
+  async toggleTaskTag(task: Task, tagId: string): Promise<void> {
+    const current = this.tasks().find((item) => item.id === task.id) ?? task;
+    const tags = current.tags.includes(tagId) ? current.tags.filter((id) => id !== tagId) : [...current.tags, tagId];
+    await this.setTaskTags(current, tags);
   }
 
   async createProfile(name: string): Promise<Profile | null> {
@@ -310,7 +468,46 @@ export class Store {
     }
   }
 
+  /**
+   * Light start for the always-on-top overlay window: tasks, settings and
+   * theme only, refreshed when the backend says tasks changed.
+   */
+  async initOverlay(): Promise<void> {
+    const reload = async () => {
+      try {
+        const [tasks, settings, profiles, tags] = await Promise.all([
+          api.listTasks(),
+          api.getSettings(),
+          api.listProfiles(),
+          api.listTags(),
+        ]);
+        this.tasks.set(tasks);
+        this.tags.set(tags);
+        this.profiles.set(profiles);
+        this.applySettings(settings);
+      } catch {
+        // The main window reports errors; the overlay just keeps its last state.
+      }
+    };
+    onRuntimeEvent('tasks:changed', () => void reload());
+    onRuntimeEvent('sync:status', () => void reload());
+    setInterval(() => this.now.set(Date.now()), 1000);
+    // Safety net if an event is missed (sleep, sync from another device…).
+    setInterval(() => void reload(), 30_000);
+    await reload();
+    this.loading.set(false);
+  }
+
+  private tasksChangedTimer: ReturnType<typeof setTimeout> | null = null;
+
   private listenForUpdates(): void {
+    // Changes made from the overlay window (pause, done) or by the backend.
+    onRuntimeEvent('tasks:changed', () => {
+      if (this.tasksChangedTimer) {
+        clearTimeout(this.tasksChangedTimer);
+      }
+      this.tasksChangedTimer = setTimeout(() => void this.reload().catch(() => undefined), 250);
+    });
     onRuntimeEvent<UpdateInfo>('update:status', (info) => this.applyUpdate(info));
     // Sent after every git sync (including the one at startup), so pulled
     // changes show up without waiting for the 15 s poll.
@@ -575,9 +772,10 @@ export class Store {
   }
 
   private async reload(): Promise<void> {
-    const [tasks, profiles] = await Promise.all([api.listTasks(), api.listProfiles()]);
+    const [tasks, profiles, tags] = await Promise.all([api.listTasks(), api.listProfiles(), api.listTags()]);
     this.tasks.set(tasks);
     this.profiles.set(profiles);
+    this.tags.set(tags);
     this.ensureActiveProfile(profiles);
   }
 
@@ -653,12 +851,15 @@ export class Store {
       if (task.startedAt !== null) {
         await api.setTaskStarted(task.id, false);
       }
+      const dueAt = resumeDueAt(task);
+      // A planned slot moves by the same offset as the deadline (like the
+      // backend auto-defer); without a deadline it moves to the resume day.
+      const shift = task.dueAt !== null ? dueAt - task.dueAt : resumeDay().date.getTime() - startOfDay(task.plannedAt ?? 0).getTime();
       const updated = await this.mutate(
         api.updateTask(task.id, {
-          title: task.title,
-          description: task.description,
-          dueAt: resumeDueAt(task),
-          profileId: task.profileId,
+          ...taskInputOf(task),
+          dueAt,
+          plannedAt: task.plannedAt !== null ? task.plannedAt + shift : null,
         }),
       );
       this.notify(`Tâche reportée à ${label}.`, 'default');
@@ -790,16 +991,67 @@ export class Store {
 
   /** Creates a task due today, used by the quick-add field on the Today view. */
   async quickAdd(title: string): Promise<Task | null> {
-    const clean = title.trim();
+    // « Écrire le README #verk » puts the « verk » tag (created if needed).
+    const names: string[] = [];
+    const clean = title
+      .replace(/(^|\s)#([\p{L}\p{N}_-]+)/gu, (_match, _space: string, name: string) => {
+        names.push(name);
+        return ' ';
+      })
+      .replace(/\s+/g, ' ')
+      .trim();
     if (!clean) {
       return null;
     }
+    const tags: string[] = [];
+    for (const name of names) {
+      const known = this.tags().find((tag) => tag.name.toLowerCase() === name.toLowerCase());
+      const tag = known ?? (await this.createTag(name));
+      if (tag && !tags.includes(tag.id)) {
+        tags.push(tag.id);
+      }
+    }
+    const filter = this.activeTag();
+    if (filter && !tags.includes(filter.id)) {
+      // Added while a tag is picked: the task keeps it, so it stays in view.
+      tags.push(filter.id);
+    }
     return this.createTask({
+      tags,
       title: clean,
       description: '',
       dueAt: endOfToday(),
+      plannedAt: null,
+      duration: 0,
       profileId: this.activeProfile()?.id ?? '',
     });
+  }
+
+  /**
+   * Changes some fields of a task, shown at once (calendar and timeline drags
+   * must not wait for the round trip) and then saved.
+   */
+  async patchTask(task: Task, patch: Partial<TaskInput>): Promise<Task | null> {
+    const input: TaskInput = { ...taskInputOf(task), ...patch };
+    this.tasks.update((tasks) =>
+      tasks.map((item) =>
+        item.id === task.id
+          ? { ...item, dueAt: input.dueAt, plannedAt: input.plannedAt, duration: input.duration, profileId: input.profileId }
+          : item,
+      ),
+    );
+    try {
+      return await this.mutate(api.updateTask(task.id, input));
+    } catch (error) {
+      this.fail(error);
+      await this.reload().catch(() => undefined);
+      return null;
+    }
+  }
+
+  /** Books (or clears, with null) a time slot for a task in the calendar. */
+  planTask(task: Task, plannedAt: number | null, duration = task.duration): Promise<Task | null> {
+    return this.patchTask(task, { plannedAt, duration });
   }
 
   async breakDown(taskId: string): Promise<string[]> {

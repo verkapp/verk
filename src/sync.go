@@ -258,6 +258,8 @@ func (a *App) setSyncing(value bool) {
 // tasks right away when a pull changed them instead of waiting for its poll.
 func (a *App) emitSyncStatus() {
 	a.emit("sync:status", a.currentSyncStatus())
+	// A pull can start or stop a task from another device.
+	go a.refreshOverlay()
 }
 
 func (a *App) currentSyncStatus() SyncStatus {

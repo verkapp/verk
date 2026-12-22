@@ -1,8 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { marked } from 'marked';
 
+import { api, onRuntimeEvent } from '../api';
 import { formatCreatedAt } from '../dates';
-import { ACCENTS, AccentName, Profile, THEMES, ThemeName } from '../models';
+import { THEME_LIST, themeOrDefault } from '../themes';
+import { DropdownComponent, DropdownOption } from '../ui/dropdown.component';
+import { ACCENTS, AccentName, Profile, Settings, THEMES, ThemeName } from '../models';
 import { Store } from '../store';
 import { IconComponent, IconName } from '../ui/icon.component';
 
@@ -35,7 +38,7 @@ function restoreTab(): SettingsTab {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [IconComponent],
+  imports: [IconComponent, DropdownComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './settings.component.html',
   styleUrl: './settings.component.css',
@@ -44,6 +47,31 @@ export class SettingsComponent implements OnInit {
   readonly store = inject(Store);
   readonly accents = ACCENTS;
   readonly themes = THEMES;
+  readonly themeGroups = [
+    { dark: false, title: 'Thème clair', sub: 'Les couleurs du mode clair.', themes: THEME_LIST.filter((theme) => !theme.dark) },
+    { dark: true, title: 'Thème sombre', sub: 'Les couleurs du mode sombre.', themes: THEME_LIST.filter((theme) => theme.dark) },
+  ];
+  /** Theme shown right now, for the « Du thème » accent swatch. */
+  readonly currentTheme = computed(() => {
+    const settings = this.store.settings();
+    const dark = document.documentElement.dataset['theme'] === 'dark';
+    return themeOrDefault(dark ? settings.darkTheme : settings.lightTheme, dark);
+  });
+
+  selectedTheme(dark: boolean): string {
+    const settings = this.store.settings();
+    return themeOrDefault(dark ? settings.darkTheme : settings.lightTheme, dark).id;
+  }
+
+  /** Picking a theme also switches to its mode, so the choice shows at once. */
+  setColorTheme(dark: boolean, id: string): void {
+    const shownDark = document.documentElement.dataset['theme'] === 'dark';
+    const patch: Partial<Settings> = dark ? { darkTheme: id } : { lightTheme: id };
+    if (shownDark !== dark) {
+      patch.theme = dark ? 'dark' : 'light';
+    }
+    void this.store.saveSettings(patch);
+  }
   readonly pathDraft = signal('');
   readonly checking = signal(false);
   readonly syncRemote = signal('');
@@ -62,7 +90,40 @@ export class SettingsComponent implements OnInit {
     }),
   );
 
+  /** Where the « tâche en cours » overlay sits on screen. */
+  readonly overlayPosition = signal('top-right');
+  private readonly destroyRef = inject(DestroyRef);
+  readonly overlayPositions = computed<DropdownOption[]>(() => {
+    const options: DropdownOption[] = [
+      { value: 'top-right', label: 'En haut à droite' },
+      { value: 'top-center', label: 'En haut au milieu' },
+      { value: 'top-left', label: 'En haut à gauche' },
+      { value: 'bottom-right', label: 'En bas à droite' },
+      { value: 'bottom-center', label: 'En bas au milieu' },
+      { value: 'bottom-left', label: 'En bas à gauche' },
+    ];
+    if (this.overlayPosition() === 'custom') {
+      options.push({ value: 'custom', label: 'Là où tu l’as déplacée' });
+    }
+    return options;
+  });
+
+  setOverlayPosition(position: string): void {
+    this.overlayPosition.set(position);
+    void api.setOverlayPosition(position).catch(() => undefined);
+  }
+
   ngOnInit(): void {
+    void api
+      .getOverlayPosition()
+      .then((position) => this.overlayPosition.set(position))
+      .catch(() => undefined);
+    const stop = onRuntimeEvent('overlay:position', (position) => {
+      if (typeof position === 'string') {
+        this.overlayPosition.set(position);
+      }
+    });
+    this.destroyRef.onDestroy(stop);
     this.pathDraft.set(this.store.settings().claudePath);
     void this.store.refreshClaude();
     void this.store.refreshNotifications();
@@ -133,6 +194,10 @@ export class SettingsComponent implements OnInit {
 
   toggleTimeTracking(): void {
     void this.store.saveSettings({ timeTracking: !this.store.settings().timeTracking });
+  }
+
+  toggleFocusOverlay(): void {
+    void this.store.saveSettings({ focusOverlay: !this.store.settings().focusOverlay });
   }
 
   toggleMomentum(): void {

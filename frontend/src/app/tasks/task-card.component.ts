@@ -1,20 +1,23 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 
-import { createdAgo, dueMeta, elapsedMs, formatDuration, resumeDay, subtaskProgress } from '../dates';
+import { createdAgo, dueMeta, elapsedMs, formatDuration, formatSlot, isToday, resumeDay, subtaskProgress } from '../dates';
 import { Task } from '../models';
 import { Store } from '../store';
+import { TaskMenu } from './task-menu';
 import { IconComponent } from '../ui/icon.component';
+import { TaskTagsComponent } from '../ui/task-tags.component';
 
 @Component({
   selector: 'app-task-card',
   standalone: true,
-  imports: [IconComponent],
+  imports: [IconComponent, TaskTagsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './task-card.component.html',
   styleUrl: './task-card.component.css',
 })
 export class TaskCardComponent {
   readonly store = inject(Store);
+  private readonly taskMenu = inject(TaskMenu);
   readonly task = input.required<Task>();
   readonly reorderable = input(false);
   readonly dragging = input(false);
@@ -32,6 +35,19 @@ export class TaskCardComponent {
   readonly progress = computed(() => subtaskProgress(this.task()));
   readonly doneSubtasks = computed(() => this.task().subtasks.filter((subtask) => subtask.done).length);
   readonly age = computed(() => createdAgo(this.task().createdAt));
+  /** « 09:00 – 10:30 », prefixed with the day when the slot is not today. */
+  readonly slot = computed(() => {
+    const task = this.task();
+    const range = formatSlot(task);
+    if (!range || task.plannedAt === null) {
+      return null;
+    }
+    if (isToday(task.plannedAt)) {
+      return range;
+    }
+    const day = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(task.plannedAt);
+    return `${day} · ${range}`;
+  });
 
   readonly tracked = computed(() => {
     if (!this.store.settings().timeTracking) {
@@ -78,6 +94,10 @@ export class TaskCardComponent {
   onDrop(event: Event): void {
     event.stopPropagation();
     this.dropped.emit();
+  }
+
+  onContextMenu(event: MouseEvent): void {
+    this.taskMenu.open(event, this.task(), () => this.opened.emit());
   }
 
   onKeydown(event: Event): void {

@@ -1,0 +1,48 @@
+<!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- Échap ferme aussi -->
+<div class="search-backdrop" (click)="closed.emit()"></div>
+<div class="search" role="dialog" aria-modal="true" aria-label="Rechercher une tâche">
+  <div class="search-field">
+    <app-icon name="search" [size]="17" />
+    <input
+      #field
+      type="text"
+      [value]="query()"
+      (input)="onInput($any($event.target).value)"
+      placeholder="Rechercher une tâche, une note, une sous-tâche…"
+      aria-label="Rechercher"
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <kbd>Échap</kbd>
+  </div>
+  <div class="search-results" role="listbox">
+    @if (!query().trim()) {
+      <p class="search-hint">Ouvertes dans {{ store.activeProfile()?.name }}</p>
+    }
+    @for (result of results(); track result.task.id; let index = $index) {
+      <button
+        class="search-result"
+        type="button"
+        role="option"
+        [class.active]="cursor() === index"
+        [attr.aria-selected]="cursor() === index"
+        (mouseenter)="cursor.set(index)"
+        (click)="pick(result.task)"
+        (contextmenu)="onTaskMenu($event, result.task)"
+      >
+        <span class="r-box" [class.done]="result.task.done" [style.border-color]="result.profile?.color">
+          @if (result.task.done) {
+            <app-icon name="check" [size]="10" [strokeWidth]="3" />
+          }
+        </span>
+        <span class="r-title" [class.struck]="result.task.done">{{ result.task.title }}</span>
+        <span class="r-detail">{{ result.detail }}</span>
+        @if (result.profile && store.profiles().length > 1) {
+          <span class="r-profile">{{ result.profile.name }}</span>
+        }
+      </button>
+    } @empty {
+      <p class="search-empty">Aucune tâche ne correspond.</p>
+    }
+  </div>
+</div>

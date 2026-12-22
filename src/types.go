@@ -10,15 +10,21 @@ type Task struct {
 	Done        bool   `json:"done"`
 	// WontDo marks a closed task (Done is true) that was dropped rather than
 	// completed: it leaves the open lists but does not count as finished.
-	WontDo      bool        `json:"wontDo"`
-	Position    int64       `json:"position"`
-	CreatedAt   int64       `json:"createdAt"`
-	DueAt       *int64      `json:"dueAt"`
-	CompletedAt *int64      `json:"completedAt"`
-	StartedAt   *int64      `json:"startedAt"`
-	TimeSpent   int64       `json:"timeSpent"`
-	Subtasks    []Subtask   `json:"subtasks"`
-	Images      []TaskImage `json:"images"`
+	WontDo    bool   `json:"wontDo"`
+	Position  int64  `json:"position"`
+	CreatedAt int64  `json:"createdAt"`
+	DueAt     *int64 `json:"dueAt"`
+	// PlannedAt is the start of the time slot booked for the task in the
+	// calendar, independent of the deadline; Duration is its length in minutes.
+	PlannedAt   *int64 `json:"plannedAt"`
+	Duration    int64  `json:"duration"`
+	CompletedAt *int64 `json:"completedAt"`
+	StartedAt   *int64 `json:"startedAt"`
+	TimeSpent   int64  `json:"timeSpent"`
+	// Tags holds the IDs of the shared tags put on the task.
+	Tags     []string    `json:"tags"`
+	Subtasks []Subtask   `json:"subtasks"`
+	Images   []TaskImage `json:"images"`
 }
 
 // Profile is a container for tasks (Travail, Perso, …). Positions only order
@@ -62,7 +68,19 @@ type TaskInput struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	DueAt       *int64 `json:"dueAt"`
+	PlannedAt   *int64 `json:"plannedAt"`
+	Duration    int64  `json:"duration"`
 	ProfileID   string `json:"profileId"`
+	// Tags replaces the task's tags; nil keeps them as they are.
+	Tags *[]string `json:"tags"`
+}
+
+// Tag is a coloured label shared by the tasks of every profile.
+type Tag struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Color    string `json:"color"`
+	Position int    `json:"position"`
 }
 
 type Settings struct {
@@ -77,6 +95,12 @@ type Settings struct {
 	ClaudeEnabled bool   `json:"claudeEnabled"`
 	ClaudePath    string `json:"claudePath"`
 	CloseToTray   bool   `json:"closeToTray"`
+	// FocusOverlay shows the running task in a small window above other apps.
+	FocusOverlay bool `json:"focusOverlay"`
+	// LightTheme and DarkTheme are the colour themes of each mode
+	// (frontend/src/app/themes.ts).
+	LightTheme string `json:"lightTheme"`
+	DarkTheme  string `json:"darkTheme"`
 }
 
 // UpdateInfo is the state of the automatic update, shown in the settings and

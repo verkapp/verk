@@ -123,7 +123,8 @@
   min-width: 0;
 }
 
-.due-field {
+.due-field,
+.field-wide {
   grid-column: 1 / -1;
 }
 
@@ -157,8 +158,7 @@
   box-shadow: 0 0 0 2px var(--accent-ring);
 }
 
-.date-input,
-.time-select {
+.date-input {
   border: none;
   outline: none;
   background: transparent;
@@ -168,32 +168,14 @@
   padding: 0;
   min-width: 0;
   color-scheme: inherit;
-}
-
-.date-input {
   width: 108px;
 }
 
-.time-select,
-.profile-select {
-  appearance: none;
-  -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%238f8b92' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 4px center;
-  background-size: 11px;
-  cursor: pointer;
-}
-
+/* HTML dropdowns (app-dropdown) inside the date boxes. */
 .time-select {
   flex: 1;
-  width: auto;
-  padding-right: 20px;
-}
-
-.time-select:disabled {
-  color: var(--muted-2);
-  cursor: default;
+  height: 26px;
+  margin-left: 2px;
 }
 
 .custom-time {
@@ -250,21 +232,12 @@
 }
 
 .profile-select {
+  display: flex;
   width: 100%;
   height: 34px;
-  padding: 0 24px 0 8px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
-  background-color: var(--surface);
-  color: var(--text-soft);
-  font-size: 12.2px;
-  outline: none;
-  text-overflow: ellipsis;
-}
-
-.profile-select:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-ring);
+  background: var(--surface);
 }
 
 .section {
@@ -925,4 +898,22 @@
 
 .suggestion:focus-within {
   border-color: var(--accent);
+}
+
+.plan-time {
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12.2px;
+  color: var(--text-soft);
+  height: 100%;
+  width: 74px;
+  padding: 0;
+  color-scheme: inherit;
+}
+
+.plan-duration {
+  flex: 0 1 auto;
+  min-width: 78px;
+  margin-right: auto;
 }

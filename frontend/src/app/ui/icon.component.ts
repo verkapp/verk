@@ -35,7 +35,17 @@ export type IconName =
   | 'grip'
   | 'bell'
   | 'moon'
-  | 'monitor';
+  | 'monitor'
+  | 'search'
+  | 'timeline'
+  | 'list'
+  | 'flag'
+  | 'eye'
+  | 'eye-off'
+  | 'columns'
+  | 'dot'
+  | 'tag'
+  | 'palette';
 
 @Component({
   selector: 'app-icon',
@@ -194,6 +204,50 @@ export type IconName =
         }
         @case ('moon') {
           <path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z" />
+        }
+        @case ('search') {
+          <circle cx="11" cy="11" r="6.5" />
+          <path d="M20 20l-4.2-4.2" />
+        }
+        @case ('timeline') {
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <path d="M7 9h6M10 12.5h7M7 16h5" />
+        }
+        @case ('list') {
+          <path d="M9 6h11M9 12h11M9 18h11" />
+          <circle cx="4.5" cy="6" r=".9" fill="currentColor" />
+          <circle cx="4.5" cy="12" r=".9" fill="currentColor" />
+          <circle cx="4.5" cy="18" r=".9" fill="currentColor" />
+        }
+        @case ('flag') {
+          <path d="M5 21V4.5" />
+          <path d="M5 4.5h11.5l-2.2 4 2.2 4H5" />
+        }
+        @case ('eye') {
+          <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+          <circle cx="12" cy="12" r="2.8" />
+        }
+        @case ('eye-off') {
+          <path d="M3 3l18 18" />
+          <path d="M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3 3.7M6.6 6.6C4 8.3 2.5 12 2.5 12S6 18.5 12 18.5c1.9 0 3.5-.6 4.9-1.5" />
+          <path d="M9.9 9.9a2.8 2.8 0 0 0 4.2 4.2" />
+        }
+        @case ('columns') {
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <path d="M14.5 4v16M17 8.5h1.5M17 12h1.5" />
+        }
+        @case ('tag') {
+          <path d="M3.5 12.2V4.8c0-.7.6-1.3 1.3-1.3h7.4c.4 0 .7.1 1 .4l7.6 7.6c.5.5.5 1.3 0 1.8l-7.4 7.4c-.5.5-1.3.5-1.8 0l-7.6-7.6c-.3-.3-.5-.6-.5-.9z" />
+          <circle cx="8" cy="8" r="1.3" fill="currentColor" />
+        }
+        @case ('palette') {
+          <path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.2-1.6-1.2-2.8 0-1 .8-1.7 1.8-1.7h2.2a4 4 0 0 0 3.9-4C20.5 6.4 16.7 3.5 12 3.5z" />
+          <circle cx="7.6" cy="11" r="1.1" fill="currentColor" />
+          <circle cx="10.2" cy="7.4" r="1.1" fill="currentColor" />
+          <circle cx="14.6" cy="7.4" r="1.1" fill="currentColor" />
+        }
+        @case ('dot') {
+          <circle cx="12" cy="12" r="3.2" />
         }
         @case ('monitor') {
           <rect x="3" y="4" width="18" height="12" rx="2" />

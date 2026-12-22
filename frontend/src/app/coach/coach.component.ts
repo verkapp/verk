@@ -4,12 +4,13 @@ import { errorMessage } from '../api';
 import { dueMeta } from '../dates';
 import { Task } from '../models';
 import { Store } from '../store';
+import { DropdownComponent, DropdownOption } from '../ui/dropdown.component';
 import { IconComponent } from '../ui/icon.component';
 
 @Component({
   selector: 'app-coach',
   standalone: true,
-  imports: [IconComponent],
+  imports: [IconComponent, DropdownComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './coach.component.html',
   styleUrl: './coach.component.css',
@@ -24,6 +25,9 @@ export class CoachComponent implements OnInit {
   readonly breakdownLoading = signal(false);
   readonly breakdownError = signal<string | null>(null);
 
+  readonly taskOptions = computed<DropdownOption[]>(() =>
+    this.store.openTasks().map((task) => ({ value: task.id, label: task.title })),
+  );
   readonly selectedTask = computed(() => this.store.openTasks().find((task) => task.id === this.selectedId()) ?? null);
 
   ngOnInit(): void {

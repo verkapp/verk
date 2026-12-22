@@ -23,6 +23,9 @@ const schema = `
 		position INTEGER NOT NULL DEFAULT 0,
 		created_at INTEGER NOT NULL,
 		due_at INTEGER,
+		planned_at INTEGER,
+		duration INTEGER NOT NULL DEFAULT 0,
+		tags TEXT NOT NULL DEFAULT '',
 		completed_at INTEGER,
 		started_at INTEGER,
 		time_spent INTEGER NOT NULL DEFAULT 0,
@@ -44,6 +47,15 @@ const schema = `
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL DEFAULT 0
 	);
+	CREATE TABLE IF NOT EXISTS tags (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		color TEXT NOT NULL,
+		position INTEGER NOT NULL DEFAULT 0,
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL DEFAULT 0
+	);
+
 	CREATE TABLE IF NOT EXISTS tombstones (
 		kind TEXT NOT NULL,
 		id TEXT NOT NULL,

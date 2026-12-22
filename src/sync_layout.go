@@ -30,6 +30,7 @@ const (
 	profileFileName    = "profile.json"
 	tasksDirName       = "tasks"
 	tombstonesFileName = "tombstones.json"
+	tagsFileName       = "tags.json"
 )
 
 // layoutFence replaces todo.json once a repository uses the folder layout.
@@ -138,6 +139,18 @@ func readSnapshotTree(dir string) (snapshot, error) {
 		out.Tombstones = append(out.Tombstones, file.Tombstones...)
 	}
 
+	data, err = os.ReadFile(filepath.Join(dir, tagsFileName))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return snapshot{}, err
+	}
+	if err == nil {
+		var file tagsFile
+		if err := json.Unmarshal(data, &file); err != nil {
+			return snapshot{}, fmt.Errorf("%s illisible : %w", tagsFileName, err)
+		}
+		out.Tags = append(out.Tags, file.Tags...)
+	}
+
 	profileDirs, err := os.ReadDir(filepath.Join(dir, profilesDirName))
 	if errors.Is(err, os.ErrNotExist) {
 		return sortSnapshot(out), nil
@@ -210,6 +223,7 @@ func sortSnapshot(s snapshot) snapshot {
 		}
 		return a.ID < b.ID
 	})
+	sortTags(s.Tags)
 	sort.SliceStable(s.Tasks, func(i, j int) bool { return s.Tasks[i].ID < s.Tasks[j].ID })
 	sort.SliceStable(s.Subtasks, func(i, j int) bool {
 		a, b := s.Subtasks[i], s.Subtasks[j]
@@ -260,6 +274,15 @@ func writeSnapshotTree(dir string, snap snapshot) error {
 		return err
 	}
 	if err := add(tombstonesFileName, tombstonesFile{Tombstones: snap.Tombstones}); err != nil {
+		return err
+	}
+	// tags.json is written only once a tag exists, so repositories of
+	// earlier versions keep their exact content.
+	if len(snap.Tags) > 0 {
+		if err := add(tagsFileName, tagsFile{Tags: snap.Tags}); err != nil {
+			return err
+		}
+	} else if err := os.Remove(filepath.Join(dir, tagsFileName)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	for _, profile := range snap.Profiles {
@@ -382,3 +405,8 @@ func removeStaleLayoutFiles(root string, keep map[string][]byte) error {
 // migrationCommitMessage marks the commit that converts a repository from
 // the single todo.json to the folder layout.
 const migrationCommitMessage = "sync: migration vers un fichier par tâche (format 3)"
+
+// tagsFile is the content of tags.json: the tags shared by every profile.
+type tagsFile struct {
+	Tags []snapshotTag `json:"tags"`
+}

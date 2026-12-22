@@ -1,16 +1,23 @@
 <section class="view">
   <header class="page-head">
     <div>
-      <p class="eyebrow">
-        {{ eyebrow() }}
-        @if (store.activeProfile(); as profile) {
-          · {{ profile.name }}
-        }
-      </p>
-      <h1>{{ title() }}</h1>
+      <h1>
+        {{ title() }}
+        <app-tag-filter />
+      </h1>
       <p class="page-sub">{{ subtitle() }}</p>
     </div>
     <div class="head-actions">
+      @if (!isTodayMode()) {
+        <div class="seg" role="group" aria-label="Filtrer les tâches">
+          @for (item of filters; track item.id) {
+            <button type="button" [class.active]="filter() === item.id" (click)="setFilter(item.id)">
+              {{ item.label }}
+              <span class="seg-count">{{ counts()[item.id] }}</span>
+            </button>
+          }
+        </div>
+      }
       <button
         class="icon-btn"
         type="button"
@@ -21,135 +28,82 @@
       >
         <app-icon name="refresh" [size]="16" [class.spin]="store.refreshing() || store.sync()?.syncing" />
       </button>
-      <button class="btn btn-primary" type="button" (click)="newTask.emit()">
-        <app-icon name="plus" [size]="16" [strokeWidth]="2.2" />
-        Nouvelle tâche
-      </button>
+      @if (isTodayMode()) {
+        <button
+          class="icon-btn day-toggle"
+          type="button"
+          [class.on]="store.dayPanel()"
+          (click)="store.toggleDayPanel()"
+          [attr.title]="store.dayPanel() ? 'Masquer l’agenda du jour' : 'Afficher l’agenda du jour'"
+          [attr.aria-pressed]="store.dayPanel()"
+          aria-label="Agenda du jour"
+        >
+          <app-icon name="columns" [size]="17" />
+        </button>
+      }
     </div>
   </header>
 
   @if (showBanner()) {
     <div class="coach-banner">
-      <span class="banner-icon"><app-icon name="sparkles" [size]="18" /></span>
+      <span class="banner-icon"><app-icon name="sparkles" [size]="16" /></span>
       <div class="banner-copy">
         <strong>{{ bannerTitle() }}</strong>
         <p>{{ bannerText() }}</p>
       </div>
       <button class="btn btn-soft btn-sm" type="button" (click)="openCoach.emit()">Voir le coach</button>
       <button class="icon-btn dismiss" type="button" (click)="bannerDismissed.set(true)" aria-label="Masquer le rappel">
-        <app-icon name="close" [size]="15" />
+        <app-icon name="close" [size]="14" />
       </button>
     </div>
   }
 
   <form class="quick-add" (submit)="add($event)">
-    <span class="qa-icon"><app-icon name="plus" [size]="17" [strokeWidth]="2" /></span>
+    <span class="qa-box" aria-hidden="true"></span>
     <input
       type="text"
       [value]="quickTitle()"
       (input)="quickTitle.set($any($event.target).value)"
-      [placeholder]="isTodayMode() ? 'Ajouter une tâche pour aujourd’hui…' : 'Ajouter une tâche…'"
+      [placeholder]="isTodayMode() ? 'Ajouter une tâche pour aujourd’hui' : 'Ajouter une tâche'"
       aria-label="Titre de la nouvelle tâche"
       maxlength="240"
     />
-    <span class="qa-hint">{{ isTodayMode() ? 'échéance ce soir' : 'Entrée' }}</span>
+    <span class="qa-hint">{{ isTodayMode() ? 'échéance ce soir · Entrée' : 'Entrée' }}</span>
   </form>
 
-  @if (!isTodayMode()) {
-    <div class="chips" role="group" aria-label="Filtrer les tâches">
-      @for (item of filters; track item.id) {
-        <button
-          class="chip"
-          type="button"
-          [class.active]="filter() === item.id"
-          (click)="setFilter(item.id)"
-        >
-          {{ item.label }}
-          <span class="chip-count">{{ counts()[item.id] }}</span>
-        </button>
-      }
+  @if (showTopZone()) {
+    <div
+      class="top-zone"
+      [class.over]="dropGroup() === 'top'"
+      (dragenter)="onDragOver($event, 'today'); dropGroup.set('top')"
+      (dragover)="onDragOver($event, 'today'); dropGroup.set('top')"
+      (dragleave)="dropGroup.set(null)"
+      (drop)="onDrop($event, 'today')"
+    >
+      <app-icon name="today" [size]="15" />
+      Déposer ici pour aujourd’hui
     </div>
   }
 
-  @if (store.startedTasks().length > 0) {
-    <section class="group in-progress" [class.is-collapsed]="sections.isCollapsed('in-progress')">
-      <div class="group-head">
-        <h2>
-          <button
-            class="group-toggle"
-            type="button"
-            (click)="sections.toggle('in-progress')"
-            [attr.aria-expanded]="!sections.isCollapsed('in-progress')"
-            aria-controls="group-in-progress"
-          >
-            <app-icon
-              class="section-chevron"
-              name="chevron-down"
-              [size]="12"
-              [strokeWidth]="2.1"
-              [class.collapsed]="sections.isCollapsed('in-progress')"
-            />
-            En cours
-          </button>
-        </h2>
-        <span class="group-count">{{ store.startedTasks().length }}</span>
-        <i></i>
-      </div>
-      @if (!sections.isCollapsed('in-progress')) {
-        <div class="cards" id="group-in-progress">
-          @for (task of store.startedTasks(); track task.id) {
-            <app-task-card
-                  [task]="task"
-                  (opened)="openTask.emit(task.id)"
-                  (toggled)="toggle(task)"
-                  (started)="toggleStarted(task)"
-                  (deferred)="defer(task)"
-                  (dropped)="drop(task)"
-                />
-          }
-        </div>
-      }
-    </section>
-  }
-
   @if (isTodayMode()) {
-    @for (group of todayGroups(); track group.key) {
-      <section class="group" [class.is-collapsed]="sections.isCollapsed(group.key)">
-        <div class="group-head">
-          <h2>
-            <button
-              class="group-toggle"
-              type="button"
-              (click)="sections.toggle(group.key)"
-              [attr.aria-expanded]="!sections.isCollapsed(group.key)"
-              [attr.aria-controls]="'group-' + group.key"
-            >
-              <app-icon
-                class="section-chevron"
-                name="chevron-down"
-                [size]="12"
-                [strokeWidth]="2.1"
-                [class.collapsed]="sections.isCollapsed(group.key)"
-              />
-              {{ group.label }}
-            </button>
-          </h2>
-          <span class="group-count">{{ group.tasks.length }}</span>
-          <i></i>
-        </div>
-        @if (!sections.isCollapsed(group.key)) {
-          <div
-            class="cards"
-            [id]="'group-' + group.key"
-            (dragstart)="onDragStart($event, group.key)"
-            (dragover)="onDragOver($event, group.key)"
-            (drop)="onDrop($event, group.key)"
-            (dragend)="onDragEnd()"
-          >
+    @for (group of visibleGroups(); track group.key) {
+      <section
+        class="group"
+        [class.overdue-group]="group.key === 'overdue'"
+        [class.drop-into]="dropGroup() === group.key"
+        (dragstart)="onDragStart($event, group.key)"
+        (dragenter)="onDragOver($event, group.key)"
+        (dragover)="onDragOver($event, group.key)"
+        (drop)="onDrop($event, group.key)"
+        (dragend)="onDragEnd()"
+      >
+        <ng-container *ngTemplateOutlet="groupHead; context: { key: group.key, label: group.label, count: group.tasks.length }" />
+        @if (!sections.isCollapsed(group.key) || dropGroup() === group.key) {
+          <div class="rows" [id]="'group-' + group.key">
             @for (task of group.tasks; track task.id) {
               <app-task-card
                 [task]="task"
-                [reorderable]="!task.done"
+                [reorderable]="isTodayMode() || !task.done"
                 [dragging]="draggedId() === task.id"
                 [dropPosition]="dropPositionFor(task.id)"
                 (opened)="openTask.emit(task.id)"
@@ -159,69 +113,20 @@
                 (dropped)="drop(task)"
               />
             }
-          </div>
-        }
-      </section>
-    }
-    @if (store.doneTodayTasks().length > 0) {
-      <section class="group done-today" [class.is-collapsed]="sections.isCollapsed('done-today')">
-        <div class="group-head">
-          <h2>
-            <button
-              class="group-toggle"
-              type="button"
-              (click)="sections.toggle('done-today')"
-              [attr.aria-expanded]="!sections.isCollapsed('done-today')"
-              aria-controls="group-done-today"
-            >
-              <app-icon
-                class="section-chevron"
-                name="chevron-down"
-                [size]="12"
-                [strokeWidth]="2.1"
-                [class.collapsed]="sections.isCollapsed('done-today')"
-              />
-              Terminées aujourd’hui
-            </button>
-          </h2>
-          <span class="group-count">{{ store.doneTodayTasks().length }}</span>
-          <i></i>
-        </div>
-        @if (!sections.isCollapsed('done-today')) {
-          <div class="cards" id="group-done-today">
-            @for (task of store.doneTodayTasks(); track task.id) {
-              <app-task-card
-                [task]="task"
-                (opened)="openTask.emit(task.id)"
-                (toggled)="toggle(task)"
-                (started)="toggleStarted(task)"
-                (deferred)="defer(task)"
-                (dropped)="drop(task)"
-              />
+            @if (dragUi() && group.key !== 'today' && canDrop(dragList(), group.key) && dragList() !== group.key) {
+              <div class="drop-slot">{{ dropHint(group.key) }}</div>
             }
           </div>
         }
       </section>
     }
     @if (todayGroups().length === 0) {
-      <div class="empty">
-        <div class="empty-art">
-          <span class="orb orb-a"></span>
-          <span class="orb orb-b"></span>
-          <span class="empty-check"><app-icon name="check" [size]="26" [strokeWidth]="2.1" /></span>
-        </div>
-        <h2>{{ emptyTitle() }}</h2>
-        <p>{{ emptyText() }}</p>
-        <button class="btn btn-soft" type="button" (click)="newTask.emit()">
-          <app-icon name="plus" [size]="15" />
-          Nouvelle tâche
-        </button>
-      </div>
+      <ng-container *ngTemplateOutlet="empty" />
     }
   } @else {
     @if (filteredTasks().length > 0) {
       <div
-        class="cards"
+        class="rows"
         (dragstart)="onDragStart($event, 'filtered')"
         (dragover)="onDragOver($event, 'filtered')"
         (drop)="onDrop($event, 'filtered')"
@@ -229,32 +134,58 @@
       >
         @for (task of filteredTasks(); track task.id) {
           <app-task-card
-              [task]="task"
-              [reorderable]="!task.done"
-              [dragging]="draggedId() === task.id"
-              [dropPosition]="dropPositionFor(task.id)"
-              (opened)="openTask.emit(task.id)"
-              (toggled)="toggle(task)"
-              (started)="toggleStarted(task)"
-              (deferred)="defer(task)"
-              (dropped)="drop(task)"
-            />
+            [task]="task"
+            [reorderable]="!task.done"
+            [dragging]="draggedId() === task.id"
+            [dropPosition]="dropPositionFor(task.id)"
+            (opened)="openTask.emit(task.id)"
+            (toggled)="toggle(task)"
+            (started)="toggleStarted(task)"
+            (deferred)="defer(task)"
+            (dropped)="drop(task)"
+          />
         }
       </div>
     } @else {
-      <div class="empty">
-        <div class="empty-art">
-          <span class="orb orb-a"></span>
-          <span class="orb orb-b"></span>
-          <span class="empty-check"><app-icon name="check" [size]="26" [strokeWidth]="2.1" /></span>
-        </div>
-        <h2>{{ emptyTitle() }}</h2>
-        <p>{{ emptyText() }}</p>
-        <button class="btn btn-soft" type="button" (click)="newTask.emit()">
-          <app-icon name="plus" [size]="15" />
-          Nouvelle tâche
-        </button>
-      </div>
+      <ng-container *ngTemplateOutlet="empty" />
     }
   }
 </section>
+
+<ng-template #groupHead let-key="key" let-label="label" let-count="count">
+  <h2 class="group-head">
+    <button
+      class="group-toggle"
+      type="button"
+      (click)="sections.toggle(key)"
+      [attr.aria-expanded]="!sections.isCollapsed(key)"
+      [attr.aria-controls]="'group-' + key"
+    >
+      <span class="group-label">{{ label }}</span>
+      <span class="group-count">{{ count }}</span>
+      <app-icon
+        class="section-chevron"
+        name="chevron-down"
+        [size]="14"
+        [strokeWidth]="2"
+        [class.collapsed]="sections.isCollapsed(key)"
+      />
+    </button>
+  </h2>
+</ng-template>
+
+<ng-template #empty>
+  <div class="empty">
+    <div class="empty-art">
+      <span class="orb orb-a"></span>
+      <span class="orb orb-b"></span>
+      <span class="empty-check"><app-icon name="check" [size]="24" [strokeWidth]="2.1" /></span>
+    </div>
+    <h2>{{ emptyTitle() }}</h2>
+    <p>{{ emptyText() }}</p>
+    <button class="btn btn-soft btn-sm" type="button" (click)="newTask.emit()">
+      <app-icon name="plus" [size]="14" />
+      Nouvelle tâche
+    </button>
+  </div>
+</ng-template>

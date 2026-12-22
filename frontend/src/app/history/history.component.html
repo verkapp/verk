@@ -2,7 +2,7 @@
   <header class="page-head">
     <div>
       <p class="eyebrow">Journal</p>
-      <h1>Historique</h1>
+      <h1>Terminées <app-tag-filter /></h1>
       <p class="page-sub">
         {{ total() }} tâche{{ total() > 1 ? 's terminées' : ' terminée' }}
         @if (thisWeek() > 0 && thisWeek() < total()) {
@@ -78,6 +78,9 @@
                     }
                   </p>
                   <div class="row-meta">
+                    @if (task.tags.length > 0) {
+                      <app-task-tags [ids]="task.tags" />
+                    }
                     @if (task.subtasks.length > 0) {
                       <span><app-icon name="subtasks" [size]="12" /> {{ task.subtasks.length }}</span>
                     }

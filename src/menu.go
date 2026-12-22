@@ -13,6 +13,8 @@ const (
 	actionRefresh  = "refresh"
 	actionToday    = "view:today"
 	actionAll      = "view:all"
+	actionCalendar = "view:calendar"
+	actionTimeline = "view:timeline"
 	actionCoach    = "view:coach"
 	actionHistory  = "view:history"
 	actionSettings = "view:settings"
@@ -44,8 +46,12 @@ func (a *App) applicationMenu() *application.Menu {
 	view := bar.AddSubmenu("Affichage")
 	view.Add("Aujourd’hui").SetAccelerator("CmdOrCtrl+1").OnClick(a.menuAction(actionToday))
 	view.Add("Toutes les tâches").SetAccelerator("CmdOrCtrl+2").OnClick(a.menuAction(actionAll))
-	view.Add("Coach").SetAccelerator("CmdOrCtrl+3").OnClick(a.menuAction(actionCoach))
-	view.Add("Historique").SetAccelerator("CmdOrCtrl+4").OnClick(a.menuAction(actionHistory))
+	view.Add("Terminées").SetAccelerator("CmdOrCtrl+3").OnClick(a.menuAction(actionHistory))
+	view.AddSeparator()
+	view.Add("Calendrier").SetAccelerator("CmdOrCtrl+4").OnClick(a.menuAction(actionCalendar))
+	view.Add("Chronologie").SetAccelerator("CmdOrCtrl+5").OnClick(a.menuAction(actionTimeline))
+	view.AddSeparator()
+	view.Add("Coach").SetAccelerator("CmdOrCtrl+6").OnClick(a.menuAction(actionCoach))
 	view.AddSeparator()
 	view.Add("Réglages").SetAccelerator("CmdOrCtrl+,").OnClick(a.menuAction(actionSettings))
 

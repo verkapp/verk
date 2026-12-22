@@ -1,0 +1,181 @@
+<section class="timeline" [class.resizing]="resize()?.moved">
+  <header class="page-head tl-head">
+    <div>
+      <h1>Chronologie <app-tag-filter /></h1>
+      <p class="page-sub">{{ subtitle() }}</p>
+    </div>
+    <div class="head-actions">
+      <div class="seg" role="group" aria-label="Échelle">
+        @for (item of scales; track item.id) {
+          <button type="button" [class.active]="scale() === item.id" (click)="setScale(item.id)" [attr.title]="item.label" [attr.aria-label]="item.label">
+            {{ item.short }}
+          </button>
+        }
+      </div>
+      <div class="stepper">
+        <button type="button" (click)="step(-1)" aria-label="Période précédente"><app-icon name="chevron-left" [size]="14" /></button>
+        <button type="button" (click)="goToday()" title="Revenir à aujourd’hui" aria-label="Aujourd’hui"><app-icon name="dot" [size]="14" /></button>
+        <button type="button" (click)="step(1)" aria-label="Période suivante"><app-icon name="chevron-right" [size]="14" /></button>
+      </div>
+      <button
+        class="icon-btn"
+        type="button"
+        [class.on]="showDone()"
+        (click)="toggleDone()"
+        [attr.title]="showDone() ? 'Masquer les tâches terminées' : 'Afficher les tâches terminées'"
+        [attr.aria-pressed]="showDone()"
+        aria-label="Tâches terminées"
+      >
+        <app-icon [name]="showDone() ? 'eye' : 'eye-off'" [size]="16" />
+      </button>
+    </div>
+  </header>
+
+  <div class="tl-scroll" #scroller>
+    <div class="tl-canvas" [style.width.px]="left + trackWidth()">
+      <!-- Scale -->
+      <div class="tl-scale">
+        <div class="tl-corner">Tâches</div>
+        <div class="tl-axis" [style.width.px]="trackWidth()">
+          <div class="bands">
+            @for (band of bands(); track band.x) {
+              <span class="band" [style.left.px]="band.x" [style.width.px]="band.width">{{ band.label }}</span>
+            }
+          </div>
+          @if (scale() !== 'year') {
+            <div class="ticks">
+              @for (tick of ticks(); track tick.x) {
+                <span class="tick" [class.strong]="tick.strong" [style.left.px]="tick.x" [style.width.px]="spec().day * (scale() === 'quarter' ? 7 : 1)">{{ tick.label }}</span>
+              }
+            </div>
+          }
+          <span class="today-flag" [style.left.px]="todayX()">Aujourd’hui</span>
+        </div>
+      </div>
+
+      <!-- Body -->
+      <div class="tl-body">
+        <div class="tl-lines" [style.left.px]="left" [style.width.px]="trackWidth()" aria-hidden="true">
+          @for (x of weekendShades(); track x) {
+            <span class="weekend" [style.left.px]="x" [style.width.px]="spec().day * 2"></span>
+          }
+          @for (tick of ticks(); track tick.x) {
+            <span class="line" [class.strong]="tick.strong" [style.left.px]="tick.x"></span>
+          }
+          @if (scale() === 'year') {
+            @for (band of bands(); track band.x) {
+              <span class="line" [style.left.px]="band.x"></span>
+            }
+          }
+          <span class="today-line" [style.left.px]="todayX()"></span>
+        </div>
+
+        @for (group of groups(); track group.profile.id) {
+          <div class="tl-row group-row">
+            <button
+              class="tl-left group-left"
+              type="button"
+              (click)="sections.toggle(group.profile.id)"
+              [attr.aria-expanded]="!sections.isCollapsed(group.profile.id)"
+            >
+              <span class="group-dot" [style.background]="group.profile.color"></span>
+              <span class="group-name">{{ group.profile.name }}</span>
+              <span class="group-meta">
+                {{ group.bars.length }}
+                @if (group.undated > 0) {
+                  · {{ group.undated }} sans date
+                }
+              </span>
+              <app-icon
+                class="chev"
+                name="chevron-down"
+                [size]="14"
+                [strokeWidth]="2"
+                [class.collapsed]="sections.isCollapsed(group.profile.id)"
+              />
+            </button>
+          </div>
+
+          @if (!sections.isCollapsed(group.profile.id)) {
+            @for (bar of group.bars; track bar.task.id) {
+              <div class="tl-row" [style.--profile]="group.profile.color">
+                <button
+                  class="tl-left task-left"
+                  type="button"
+                  (click)="open(bar.task)"
+                  (contextmenu)="onTaskMenu($event, bar.task)"
+                  [attr.title]="bar.tooltip"
+                >
+                  <span class="t-box" [class.done]="bar.task.done" [class.overdue]="bar.tone === 'overdue'">
+                    @if (bar.task.done) {
+                      <app-icon name="check" [size]="10" [strokeWidth]="3" />
+                    }
+                  </span>
+                  <span class="t-title" [class.struck]="bar.task.done">{{ bar.task.title }}</span>
+                  @if (bar.due) {
+                    <span class="t-due" [class]="'t-due due-' + bar.dueTone">
+                      <app-icon name="flag" [size]="11" [strokeWidth]="2" />
+                      {{ bar.due }}
+                    </span>
+                  }
+                </button>
+                <div class="tl-track" [style.width.px]="trackWidth()">
+                  @if (bar.lateX !== null && bar.lateWidth > 0) {
+                    <span class="late" [style.left.px]="bar.lateX" [style.width.px]="bar.lateWidth"></span>
+                  }
+                  <div
+                    class="bar"
+                    role="button"
+                    tabindex="0"
+                    [class]="'bar tone-' + bar.tone"
+                    [class.dragging]="resize()?.task?.id === bar.task.id"
+                    [style.left.px]="bar.x"
+                    [style.width.px]="bar.width"
+                    [attr.title]="bar.tooltip"
+                    (click)="open(bar.task)"
+                    (keydown.enter)="open(bar.task)"
+                    (contextmenu)="onTaskMenu($event, bar.task)"
+                  >
+                    @if (bar.progress > 0) {
+                      <span class="bar-fill" [style.width.%]="bar.progress"></span>
+                    }
+                    @if (bar.planX !== null) {
+                      <span class="plan-dot" [style.left.px]="bar.planX" title="Créneau planifié"></span>
+                    }
+                    <span class="bar-label">
+                      <span class="bar-title">{{ bar.task.title }}</span>
+                      @if (bar.task.subtasks.length > 0) {
+                        <svg class="ring" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                          <circle cx="7" cy="7" r="5.5" class="ring-bg" />
+                          <circle cx="7" cy="7" r="5.5" class="ring-fg" [attr.stroke-dasharray]="ring(bar.progress)" />
+                        </svg>
+                      }
+                    </span>
+                    @if (!bar.task.done) {
+                      <span
+                        class="bar-end"
+                        (pointerdown)="onBarPointerDown($event, bar)"
+                        title="Glisser pour déplacer l’échéance"
+                        aria-hidden="true"
+                      ></span>
+                    }
+                  </div>
+                  @if (resize()?.task?.id === bar.task.id && previewDue() !== null) {
+                    <span class="drag-label" [style.left.px]="bar.x + bar.width">{{ bar.due }}</span>
+                  }
+                </div>
+              </div>
+            }
+          }
+        }
+
+        @if (groups().length === 0) {
+          <div class="tl-empty">
+            <p class="empty-title">Rien sur la frise</p>
+            <p>Donne une échéance ou un créneau à une tâche pour la voir ici.</p>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</section>

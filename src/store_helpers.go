@@ -48,3 +48,18 @@ func boolIntString(b bool) string {
 	}
 	return "0"
 }
+
+// maxDuration caps a planned slot at one day, in minutes.
+const maxDuration = 24 * 60
+
+// normalizeDuration keeps a planned duration between 0 (default length) and
+// one day.
+func normalizeDuration(minutes int64) int64 {
+	if minutes < 0 {
+		return 0
+	}
+	if minutes > maxDuration {
+		return maxDuration
+	}
+	return minutes
+}
